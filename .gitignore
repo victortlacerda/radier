@@ -1,0 +1,14 @@
+# resultados e modelos do PLAXIS
+resultados/
+*.p3d
+*.p3dlog
+*.p3d.*
+
+# senha do servidor de scripts: nunca vai para o GitHub
+senha_plaxis3d.txt
+
+# cópia da página do app, só no computador; a original fica em plaxis3d-automacao/locacao-fundacoes
+locacao-fundacoes/
+
+__pycache__/
+*.pyc

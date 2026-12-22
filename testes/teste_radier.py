@@ -1,0 +1,256 @@
+# -*- coding: utf-8 -*-
+"""Radier de ponta a ponta com PLAXIS FALSO: contas, comandos enviados, leitura, app local e tela (se houver Playwright)."""
+import copy
+import json
+import math
+import os
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(RAIZ), str(RAIZ / "testes")]
+import plaxis_falso  # noqa: E402
+from radier3d import contas as C, modelo as M, servidor as R  # noqa: E402
+from estacas3d import servidor as S  # noqa: E402
+
+falhas = []
+
+
+def checar(cond, msg):
+    print(("ok    " if cond else "FALHA ") + msg)
+    if not cond:
+        falhas.append(msg)
+
+
+def perto(a, b, tol=1e-6):
+    return a is not None and abs(a - b) <= tol
+
+
+BASE = json.load(open(RAIZ / "exemplos" / "radier_exemplo_plaxis3d.json", encoding="utf-8"))
+
+
+def com(**k):
+    d = copy.deepcopy(BASE)
+    d["radiers"][0].update(k)
+    return d
+
+
+def recusa(d, trecho):
+    try:
+        caso, _ = C.de_contrato(d)
+        C.derivados(caso)
+    except ValueError as e:
+        return trecho in str(e)
+    return False
+
+
+# ------------------------------------------------------------------ contas
+caso, _ = C.de_contrato(BASE)
+der = C.derivados(caso)
+r = der["radiers"][0]
+checar(perto(r["area"], 216) and perto(r["B"], 12), "área e largura B")
+checar(perto(r["carga_kN"], 10 * 216 + 6400), "carga = distribuída × área + pilares")
+checar(perto(r["peso_kN"], 25 * .8 * 216) and perto(r["gamma_placa"], 25 - 17) and perto(r["peso_aplicado_kN"], 8 * .8 * 216),
+       "peso aplicado desconta o solo no lugar do concreto")
+checar(perto(C.derivados(C.de_contrato(com(escavar=True))[0])["radiers"][0]["gamma_placa"], 25), "com escavação, peso cheio")
+checar(perto(C.derivados(C.de_contrato(com(z=-.4))[0])["radiers"][0]["gamma_placa"], 25 - 17 * .5), "meio enterrado: desconta metade")
+checar(perto(C.derivados(C.de_contrato(com(z=0))[0])["radiers"][0]["gamma_placa"], 25), "sobre o terreno, peso cheio")
+checar(perto(sum(c["F"] for c in der["cargas"]), r["carga_kN"]), "as cargas criadas somam a carga do radier")
+d2 = copy.deepcopy(BASE)
+d2["modelo_radier"]["fator_carga"] = 1.5
+x = C.derivados(C.de_contrato(d2)[0])
+checar(perto(x["radiers"][0]["carga_kN"], 1.5 * 8560) and perto(sum(c["F"] for c in x["cargas"]), 1.5 * 8560), "fator nas cargas")
+g = C.vertices_retangulo(100, 50, 18, 12, 30)
+checar(perto(C.area(g), 216) and perto(C.largura_minima(g), 12) and perto(C.centroide(g)[0], 100), "retângulo girado")
+ele = [[0, 0], [10, 0], [10, 2], [2, 2], [2, 10], [0, 10]]
+checar(C.distancia_borda(*C.centroide(ele), ele) < 0 < C.distancia_borda(*C.ponto_central(ele), ele), "contorno em L: centro cai dentro")
+checar(C.area_assinada(C.ler_radiers([{"contorno": [[0, 0], [0, 5], [5, 5], [5, 0], [0, 0]], "q_kPa": 1}])[0]["contorno"]) > 0,
+       "contorno horário e fechado é normalizado")
+for d, t in ((com(contorno=[[0, 0], [5, 5], [5, 0], [0, 7]]), "cruza"), (com(contorno=[[0, 0], [1, 1]]), "3 vértices"), (com(z=1), "acima do terreno"),
+             (com(d=0), "d precisa"), (com(q_kPa=0, pilares=[]), "sem carga"), (com(ligacao_estacas="x"), "ligacao"), (com(d="a"), "não é número"),
+             (com(pilares=[{"nome": "P", "x": 40, "y": 0, "N_kN": 1}]), "fora do contorno"), (dict(BASE, radiers=[]), "não tem radier"),
+             (dict(BASE, radiers=BASE["radiers"] * 2), "repetido"), ({k: v for k, v in BASE.items() if k != "solo"}, "falta o solo"),
+             (dict(BASE, radiers=BASE["radiers"] + [dict(BASE["radiers"][0], nome="R2")]), "sobrepõem"), (dict(BASE, modelo_radier={"refino": 2}), "refino")):
+    checar(recusa(d, t), f"recusa: {t}")
+checar(any("fora" in a for a in C.de_contrato(dict(BASE, estacas=[{"nome": "E1", "x": 1, "y": 1, "z_topo": -1, "comprimento": 5, "D": .4}]))[1]),
+       "estacas no arquivo: avisa que ficaram de fora")
+
+# ------------------------------------------------------------------ comandos e leitura
+tmp = tempfile.TemporaryDirectory()
+S.RESULTADOS, S.RAIZ = Path(tmp.name) / "resultados", Path(tmp.name)
+S.RESULTADOS.mkdir()
+F = plaxis_falso.ligar()
+
+
+def roda(d, nome, **k):
+    F.LOG.clear()
+    caso, _ = C.de_contrato(d)
+    caso["id"] = nome
+    s, g = F.new_server()
+    p = str(S.RESULTADOS / nome)
+    res = R.executar(s, g, caso, C.derivados(caso), p, "x", True, lambda *a: None, **k)
+    return res, list(F.LOG), json.load(open(p + "/modelo_info.json", encoding="utf-8"))
+
+
+res, log, info = roda(BASE, "a")
+cmds = [x[0] for x in log]
+checar(res["ok"] and not res["erro"], f"exemplo: montou, calculou e leu ({res['erro']}; {res['avisos']})")
+checar(info["nomes"]["fases"] == ["Radier", "Carga"] and "extrude" not in cmds and "neginterface" not in cmds, "fases sem escavação nem interface")
+checar(cmds.count("surface") == 1 and cmds.count("plate") == 1 and cmds.count("pointload") == 6 and cmds.count("surfload") == 1, "uma placa, 6 pilares, 1 distribuída")
+sets = {(x[1], x[2]): x[3] for x in log if x[0] == "set"}
+checar(sets[("PlateMat_1", "d")] == .8 and perto(sets[("PlateMat_1", "gamma")], 8) and round(sets[("PlateMat_1", "E1")] / 1000) == 26838, "material da placa")
+checar(sum(v for (o, k), v in sets.items() if k == "Fz") == -6400 and sets[("SurfaceLoad_1", "sigz")] == -10, "cargas para baixo")
+checar(sets[("Polygon_1_1", "CoarsenessFactor")] == .5 and cmds.index("mesh") > cmds.index("gotomesh"), "refino da malha")
+w = res["resumo"][0]
+checar(perto(w["recalque_max_mm"], 48, 1e-3) and perto(w["recalque_min_mm"], 30, 1e-3) and perto(w["recalque_medio_mm"], 39, .1) and perto(w["diferencial_mm"], 18, 1e-3), "recalques")
+checar(perto(w["kv_kN_m3"], 8560 / 216 / (w["recalque_medio_mm"] / 1000), 1e-6) and perto(w["distorcao"], .001, 2e-4), "kv e distorção")
+checar(perto(w["M11_max"], 100) and perto(w["M11_min"], -260), "momentos máximo e mínimo")
+checar(len(res["placas"]["R1"]) == 169, "nós repetidos contam uma vez e outra cota fica de fora")
+checar(perto(max(p["carga_kN"] for p in res["curva"]), 8560) and len({p["ponto"] for p in res["curva"]}) == 11, "curva em 11 pontos (centro, vértices e pilares)")
+checar(all((S.RESULTADOS / "a" / a).is_file() for a in res["arquivos"]), "arquivos gravados")
+
+res, log, info = roda(com(escavar=True, interface=True), "b")
+des = [x[1] for x in log if x[0] == "deactivate"]
+checar(res["ok"] and info["nomes"]["fases"] == ["Escavação", "Radier", "Carga"], f"escavação e interface: três fases ({res['erro']})")
+checar(sorted(map(str, des)) == ["Soil_1_Soil_3_1", "Soil_3_Soil_3_1"], f"desativa só o solo escavado {des}")
+checar([x[0] for x in log].count("delete") == 1 and any(x[0] == "activate" and "Interface" in str(x[1]) for x in log), "apaga a superfície auxiliar e ativa a interface")
+checar(perto(res["resumo"][0]["contato_max_kPa"], 58), "pressão de contato")
+
+d = copy.deepcopy(BASE)
+d["radiers"].append({"nome": "R2", "contorno": C.vertices_retangulo(30, 6, 6, 6, 0), "z": -2, "d": .5, "q_kPa": 50})
+res, log, info = roda(d, "c")
+checar(res["ok"] and [l["radier"] for l in res["resumo"]] == ["R1", "R2"] and perto(res["resumo"][1]["recalque_max_mm"], 63, 1e-3), "dois radiers, cada um com os seus nós")
+checar(perto(max(p["carga_kN"] for p in res["curva"] if p["radier"] == "R2"), 1800), "curva de cada radier com a carga dele")
+
+ini = F.Phase.__init__
+F.Phase.__init__ = lambda self, nome: (ini(self, nome), self._p.__setitem__("LogInfo", F.Valor(101)))[0]
+res, _, _ = roda(BASE, "d")
+checar(not res["ok"] and "resumo" not in res, "falha antes da carga: não lê resultado")
+F.Phase.__init__ = ini
+
+
+class Extra(M.RadierPlaxis3D):          # como o radier estaqueado vai usar
+    def fases_extra(self, anterior, caso, der):
+        return self.nova_fase("Estacas", anterior)
+
+
+caso, _ = C.de_contrato(com(escavar=True))
+m = M.rodar(*F.new_server(), caso, C.derivados(caso), str(S.RESULTADOS / "e"), senha="x", eco=lambda *a: None, classe=Extra)
+checar(m["ok"] and m["nomes"]["fases"] == ["Escavação", "Estacas", "Radier", "Carga"], f"fase extra entra antes do radier ({m.get('erro')})")
+
+# ------------------------------------------------------------------ app local
+os.environ.pop("PLAXIS_PASSWORD", None)
+srv, porta, _ = S.criar(18790)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+U = f"http://127.0.0.1:{porta}"
+
+
+def req(rota, corpo=None, chave=None):
+    q = urllib.request.Request(U + rota, data=json.dumps(corpo).encode() if corpo is not None else None, headers={"X-Chave": chave} if chave else {})
+    try:
+        with urllib.request.urlopen(q, timeout=10) as x:
+            t = x.read().decode("utf-8")
+            return x.status, (json.loads(t) if "json" in x.headers["Content-Type"] else t)
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+
+pagina = req("/")[1]
+chave = pagina.split('__LOCAL__ = "')[1].split('"')[0]
+checar('__MODELADOR__ = "radier"' in pagina and req("/api/ping")[1]["app"] == R.APP, "página do radier")
+checar(req("/api/rodar", {"contrato": BASE, "senha": "x"})[0] == 403, "sem a chave da página: não roda")
+checar("Radier R1" in req("/api/conferir", {"contrato": BASE}, chave)[1]["resumo"], "conferência")
+checar("senha" in req("/api/rodar", {"contrato": BASE}, chave)[1]["erro"], "sem senha: pede a senha")
+idr = req("/api/rodar", {"contrato": BASE, "senha": "segredo123"}, chave)[1]["id"]
+for _ in range(300):
+    e = req("/api/estado", chave=chave)[1]
+    if not e["rodando"]:
+        break
+    time.sleep(.1)
+x = req("/api/caso?id=" + idr, chave=chave)[1]
+checar(x["ok"] and x["tipo"] == "radier" and x["placas"]["R1"], f"rodou pelo app ({x['erro']})")
+textos = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in (S.RESULTADOS / idr).iterdir() if p.suffix in (".json", ".csv"))
+checar("segredo123" not in textos + json.dumps(e), "senha não vai para arquivo nem log")
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print("(Playwright não instalado: tela não testada)")
+else:
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+        pg = b.new_page(viewport={"width": 1500, "height": 950})
+        erros = []
+        pg.on("pageerror", lambda x: erros.append(str(x)))
+        pg.goto(U)
+        # retângulo pela aba
+        pg.click("#tabs button[data-t=rad]")
+        pg.fill("#rrX", "109"); pg.fill("#rrY", "206"); pg.click("#rrGo")
+        c = pg.evaluate("__app.contrato()")
+        checar(c["radiers"][0]["contorno"] == [[0, 0], [18, 0], [18, 12], [0, 12]] and c["origem_global"] == {"x": 100, "y": 200}, "retângulo vira contorno local")
+        checar(c["dominio_sugerido"]["xmin"] == -18 and c["dominio_sugerido"]["profundidade"] == 24, "domínio considera o radier")
+        pg.fill("#rad0_pilares", "P1; 102,0; 202,0; 900\nP2\t116\t210\t1400"); pg.press("#rad0_pilares", "Tab")
+        pg.fill("#rad0_z", "-1"); pg.press("#rad0_z", "Tab"); pg.fill("#rad0_q", "12,5"); pg.press("#rad0_q", "Tab")
+        r0 = pg.evaluate("__app.contrato().radiers[0]")
+        checar([q["N_kN"] for q in r0["pilares"]] == [900, 1400] and r0["pilares"][1]["x"] == 16 and r0["z"] == -1 and r0["q_kPa"] == 12.5, "pilares colados e vírgula decimal")
+        pg.fill("#rad0_pts", "100; 200\nx"); pg.press("#rad0_pts", "Tab")
+        checar(len(pg.evaluate("__app.contrato().radiers[0].contorno")) == 4, "vértice inválido não muda o radier")
+        # contorno por clique
+        pg.evaluate("document.activeElement.blur()")
+        pg.keyboard.press("f"); pg.keyboard.press("r")
+        bx = pg.locator("#cv").bounding_box()
+
+        def clica(x, y):
+            sx, sy = pg.evaluate(f"__app.toScr({x}, {y})")
+            pg.mouse.click(bx["x"] + sx, bx["y"] + sy)
+        for q in ((121, 200), (127, 200), (127, 206), (121, 206), (121, 200)):
+            clica(*q)
+        n = pg.evaluate("__app.S.radiers.map(r => r.pts)")
+        checar(len(n) == 2 and len(n[1]) == 4 and all(math.dist(a, b) < .06 for a, b in zip(n[1], ((121, 200), (127, 200), (127, 206), (121, 206)))), "contorno por clique, fechado no primeiro ponto")
+        pg.keyboard.press("p"); clica(124, 203); clica(90, 190)
+        checar(pg.evaluate("__app.S.radiers[1].pilares.length") == 1 and pg.evaluate("__app.S.radiers[1].pilares[0].N") == 1000, "pilar por clique só dentro do radier")
+        pg.keyboard.press("Control+z"); pg.keyboard.press("Control+z")
+        checar(pg.evaluate("__app.S.radiers.length") == 1, "desfazer")
+        # salvar e reabrir
+        c = pg.evaluate("__app.contrato()"); c["radiers"][0]["ligacao_estacas"] = "rotulada"; c["modelo_radier"]["refino"] = .4
+        pg.evaluate("c => __app.carregarContrato(c)", c); c2 = pg.evaluate("__app.contrato()")
+        checar(c2["radiers"] == c["radiers"] and c2["modelo_radier"]["refino"] == .4, "abrir o JSON salvo devolve o mesmo radier")
+        # DXF
+        def ent(tipo, camada, corpo):
+            return f"0\n{tipo}\n8\n{camada}\n{corpo}"
+
+        def pol(camada, P):
+            return ent("LWPOLYLINE", camada, f"90\n{len(P)}\n70\n1\n" + "".join(f"10\n{x}\n20\n{y}\n" for x, y in P))
+        dxf = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n6\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" + pol("RADIER", ele) \
+            + pol("PILARES", [[.8, .8], [1.2, .8], [1.2, 1.2], [.8, 1.2]]) + ent("CIRCLE", "PILARES", "10\n1\n20\n8\n40\n0.2\n") \
+            + ent("CIRCLE", "PILARES", "10\n8\n20\n8\n40\n0.2\n") + "0\nENDSEC\n0\nEOF\n"
+        pg.click("#tabs button[data-t=dxf]")
+        pg.set_input_files("#fileDxf", {"name": "r.dxf", "mimeType": "text/plain", "buffer": dxf.encode()})
+        pg.wait_for_timeout(300); pg.click("#dxfDetect")
+        q = pg.evaluate("__app.S.radiers.at(-1)")
+        checar(len(q["pts"]) == 6 and [(round(p["x"], 3), round(p["y"], 3)) for p in q["pilares"]] == [(1, 1), (1, 8)], "DXF: contorno em L e só os pilares de dentro")
+        # rodar o exemplo e ver o resultado
+        pg.evaluate("c => __app.carregarContrato(c)", BASE)
+        if os.environ.get("PRINT"):
+            pg.click("#tabs button[data-t=rad]"); pg.keyboard.press("f"); pg.wait_for_timeout(200); pg.screenshot(path=os.environ["PRINT"] + "_planta.png")
+        pg.click("#tabs button[data-t=exp]"); pg.fill("#plxSenha", "x"); pg.click("#plxRodar")
+        pg.wait_for_selector("#plxConfirma:visible"); pg.click("#plxSim"); pg.wait_for_selector("#gMapa", timeout=20000)
+        checar("48,0" in pg.inner_text("#res .rol") and pg.locator("#gCurva svg path").count() > 2, "resultado na tela")
+        pg.hover("#gMapa svg"); checar("mm em x" in pg.inner_text("#gMapa .dica"), "dica do mapa")
+        if os.environ.get("PRINT"):
+            pg.screenshot(path=os.environ["PRINT"] + "_res.png", full_page=True)
+        pg.select_option("#selCampo", "M11"); checar("kNm/m" in pg.inner_text("#gMapa .rampa"), "mapa de momento")
+        pg.click('#res tr[data-p="R1: P5"]'); checar(pg.input_value("#selCurva") == "R1: P5", "clicar no pilar mostra a curva dele")
+        if os.environ.get("PRINT"):
+            pg.locator("#gMapa").screenshot(path=os.environ["PRINT"] + "_m11.png")
+        checar(not erros, f"sem erros de JavaScript {erros}")
+        b.close()
+srv.shutdown()
+tmp.cleanup()
+print(f"\n{len(falhas)} falha(s)")
+sys.exit(1 if falhas else 0)

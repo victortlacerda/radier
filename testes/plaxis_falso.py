@@ -1,0 +1,94 @@
+# -*- coding: utf-8 -*-
+"""Completa o plxscripting falso de estacas/ com o que o radier usa. Aceita as grafias esperadas e inventa os números do
+Output: testa o fluxo e as contas, não o PLAXIS."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from radier3d import ESTACAS  # noqa: E402
+
+sys.path.insert(0, str(ESTACAS / "testes" / "fakes"))
+import plxscripting.easy as F  # noqa: E402
+
+
+class Entrada(F.Input):
+    def __init__(self):
+        super().__init__()
+        self.Polygons, self.Interfaces = F.Colecao("Polygons"), F.Colecao("Interfaces")
+        self.volumes, self.poligonos = [], []
+
+    def surface(self, *pts):
+        p = super().surface(*pts)
+        self.poligonos.append((p, pts))
+        return p
+
+    def extrude(self, sup, dx, dy, dz):
+        self._cmd("extrude", sup, dx, dy, dz)
+        solo = self._novo("Soil")
+        self.volumes.append(solo)
+        return [self._novo("Volume"), solo]
+
+    def delete(self, obj):
+        self._cmd("delete", obj)
+        self.poligonos = [p for p in self.poligonos if p[0] is not obj]
+
+    def neginterface(self, sup):
+        self._cmd("neginterface", sup)
+        i = self._novo("NegativeInterface")
+        self.Interfaces.append(i)
+        return i
+
+    def gotomesh(self):
+        super().gotomesh()
+        for p, _ in self.poligonos:
+            self.Polygons.append(F.Obj(str(p) + "_1", CoarsenessFactor=F.Valor(1.0)))
+
+    def gotostages(self):
+        super().gotostages()
+        # o volume escavado vira um pedaço por camada; o resto do solo tem outro nome
+        for v in self.volumes:
+            self.Soils += [F.Obj(f"Soil_1_{v}_1"), F.Obj(f"Soil_3_{v}_1")]
+        self.Soils += [F.Obj("Soil_1_1"), F.Obj("Soil_20_1")]
+
+    def activate(self, obj, fase):
+        if "activate" in F.RECUSAR and not str(obj).endswith("_x"):
+            raise RuntimeError("recusado")
+        super().activate(obj, fase)
+
+    def deactivate(self, obj, fase):
+        self._cmd("deactivate", obj, fase)
+
+
+def bacia(x, y):
+    """Recalque inventado (m): 30 mm em (0, 0), crescendo 1 mm por metro em x."""
+    return 0.030 + 0.001 * x
+
+
+class Saida(F.Output):
+    def __init__(self, entrada):
+        super().__init__(entrada)
+        self.ResultTypes._p["Plate"] = F.Tipos("Plate", ["X", "Y", "Z", "Uz", "M11", "M22", "M12", "Q13", "Q23"])
+        self.ResultTypes._p["Interface"] = F.Tipos("Interface", ["X", "Y", "Z", "InterfaceEffectiveNormalStress"])
+
+    def getresults(self, alvo, tipo, loc):
+        grupo, nome = str(tipo).split(".")
+        if grupo == "EmbeddedBeam":
+            return super().getresults(alvo, tipo, loc)
+        nos = []
+        for _, pts in self.e.poligonos:
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            n = 12
+            nos += [(min(xs) + (max(xs) - min(xs)) * i / n, min(ys) + (max(ys) - min(ys)) * j / n, pts[0][2])
+                    for i in range(n + 1) for j in range(n + 1)]
+        nos += nos[:5]                                   # nós repetidos, como em elementos vizinhos
+        nos.append((nos[0][0], nos[0][1], -99.0))        # outra placa, em outra cota
+        f = {"X": lambda x, y, z: x, "Y": lambda x, y, z: y, "Z": lambda x, y, z: z, "Uz": lambda x, y, z: -bacia(x, y),
+             "M11": lambda x, y, z: 100 - 20 * x, "M22": lambda x, y, z: 50 - 10 * y,
+             "InterfaceEffectiveNormalStress": lambda x, y, z: -40 - x}
+        return [f.get(nome, lambda x, y, z: 0.0)(*p) for p in nos]
+
+
+def ligar():
+    F.ENTRADA, F.Output = Entrada(), Saida
+    F.LOG.clear()
+    return F
