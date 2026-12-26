@@ -77,6 +77,7 @@ for d, t in ((com(contorno=[[0, 0], [5, 5], [5, 0], [0, 7]]), "cruza"), (com(con
              (com(pilares=[{"nome": "P", "x": 5, "y": 5, "N_kN": 1, "a": .4}]), "os dois lados"), (com(pilares=[{"nome": "P", "x": .1, "y": 5, "N_kN": 1, "a": .4, "b": .4}]), "sai do contorno"),
              (com(pilares=[{"nome": "P", "x": 5, "y": 5, "N_kN": 1, "a": .4, "b": 0}]), "b precisa"),
              (com(pilares=[{"nome": n, "x": x, "y": 5, "N_kN": 1, "a": .4, "b": .4} for n, x in (("P", 5), ("Q", 5.3))]), "sobrepõem"),
+             (com(pilares=[{"nome": "P", "x": 5, "y": 5, "N_kN": 1, "a": .4, "b": .4}]), "cálculo bloqueado"),
              (com(d=0), "d precisa"), (com(q_kPa=0, pilares=[]), "sem carga"), (com(ligacao_estacas="x"), "ligacao"), (com(d="a"), "não é número"),
              (com(pilares=[{"nome": "P", "x": 40, "y": 0, "N_kN": 1}]), "fora do contorno"), (dict(BASE, radiers=[]), "não tem radier"),
              (dict(BASE, radiers=BASE["radiers"] * 2), "repetido"), ({k: v for k, v in BASE.items() if k != "solo"}, "falta o solo"),
@@ -116,17 +117,17 @@ checar(not any("não encontrada" in x for x in json.load(open(S.RESULTADOS / "a"
 for q in (1, .25):
     _, log, info = roda(dict(BASE, modelo_radier=dict(BASE["modelo_radier"], refino=q)), f"refino{q}")
     checar(info["nomes"]["refino"]["R1"] == [{"face": "Polygon_1_1", "antes": .5, "depois": q}], f"refino {q} substitui o 0,5 do PLAXIS")
-SEC = com(pilares=[dict(p, a=.6, b=.4) if i else dict(p, a=.4, b=.8, rot_graus=30) for i, p in enumerate(BASE["radiers"][0]["pilares"])])
+SEC = com(q_kPa=0, pilares=[dict(p, a=.6, b=.4) if i else dict(p, a=.4, b=.8, rot_graus=30) for i, p in enumerate(BASE["radiers"][0]["pilares"])])
 r2, log, info = roda(SEC, "secao")
 cmds2 = [x[0] for x in log]
-checar(r2["ok"] and cmds2.count("pointload") == 0 and cmds2.count("surface") == 7 and cmds2.count("surfload") == 7 and cmds2.count("plate") == 1, f"pilar com seção: 6 áreas carregadas e nenhuma carga pontual ({r2['erro']})")
+checar(r2["ok"] and cmds2.count("pointload") == 0 and cmds2.count("surface") == 7 and cmds2.count("surfload") == 6 and cmds2.count("plate") == 1, f"pilar com seção: 6 áreas carregadas e nenhuma carga pontual ({r2['erro']})")
 s2 = {(x[1], x[2]): x[3] for x in log if x[0] == "set"}
-checar(perto(s2[("SurfaceLoad_2", "sigz")], -900 / .32, 1e-6) and perto(s2[("SurfaceLoad_3", "sigz")], -1400 / .24, 1e-6), "pressão na seção = N ÷ (a × b)")
+checar(perto(s2[("SurfaceLoad_1", "sigz")], -900 / .32, 1e-6) and perto(s2[("SurfaceLoad_2", "sigz")], -1400 / .24, 1e-6), "pressão na seção = N ÷ (a × b)")
 a1 = [x[1:] for x in log if x[0] == "surface"][1]
 checar(perto(C.area([p[:2] for p in a1]), .32, 1e-9) and all(p[2] == -1 for p in a1) and perto(math.degrees(math.atan2(a1[1][1] - a1[0][1], a1[1][0] - a1[0][0])), 30, 1e-6), "seção girada, na cota da base")
-checar(sum(x[0] == "activate" and "Load" in str(x[1]) for x in log) == 7, "ativa as 7 cargas")
+checar(sum(x[0] == "activate" and "Load" in str(x[1]) for x in log) == 6, "ativa as 6 cargas")
 checar(len(info["nomes"]["refino"]["R1"]) == 7 and not info["avisos"] and not [x for x in info["log_api"] if x.startswith("[ignorado]")], f"refino no radier e nas áreas dos pilares, sem aviso {info['avisos']}")
-checar(perto(r2["resumo"][0]["carga_kN"], 8560) and len(r2["placas"]["R1"]) >= 169, "carga total igual e nós das áreas no mapa")
+checar(perto(r2["resumo"][0]["carga_kN"], 6400) and len(r2["placas"]["R1"]) >= 169, "carga total igual e nós das áreas no mapa")
 w = res["resumo"][0]
 checar(perto(w["recalque_max_mm"], 48, 1e-3) and perto(w["recalque_min_mm"], 30, 1e-3) and perto(w["recalque_medio_mm"], 39, .1) and perto(w["diferencial_mm"], 18, 1e-3), "recalques")
 checar(perto(w["kv_kN_m3"], 8560 / 216 / (w["recalque_medio_mm"] / 1000), 1e-6) and perto(w["distorcao"], .001, 2e-4), "kv e distorção")

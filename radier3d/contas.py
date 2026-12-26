@@ -278,6 +278,11 @@ def cargas(radiers, fator=1.0):
     """Cargas a criar no PLAXIS, já com o fator: uma por superfície e uma por pilar."""
     out = []
     for r in radiers:
+        if r["q_kPa"] > 0 and any("a" in p and p["N_kN"] > 0 for p in r["pilares"]):
+            raise ErroEntrada(f"radier {r['nome']}: cálculo bloqueado. Com carga distribuída e pilar com seção juntos, o PLAXIS perde a "
+                              "carga dos pilares (visto na rodada real de 26/12/2026). Até a correção, tire os lados a e b dos "
+                              "pilares ou zere a carga distribuída.")
+    for r in radiers:
         if r["q_kPa"] > 0:
             out.append({"tipo": "distribuida", "radier": r["nome"], "alvo": r["nome"], "q": r["q_kPa"] * fator,
                         "F": r["q_kPa"] * fator * area(r["contorno"])})

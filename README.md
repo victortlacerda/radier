@@ -2,7 +2,10 @@
 
 Monta, calcula e lê o resultado de **radiers sem estacas** no PLAXIS 3D 2024.2 por Python, a partir do app de locação.
 **Rodou no PLAXIS real** (24.02.00.1144, 26/12/2026): o exemplo retangular, com refino 0,5 e 0,25, montou, calculou e foi
-lido até o fim. A carga distribuída na seção do pilar veio depois e só passou em PLAXIS simulado.
+lido até o fim.
+
+**Bloqueado:** pilar com seção junto com carga distribuída. No PLAXIS real a carga dos pilares se perdeu (entraram 2.160 dos
+8.560 kN). O programa se recusa a calcular essa combinação até a correção.
 
 ## Pastas
 
