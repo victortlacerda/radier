@@ -10,6 +10,7 @@ from radier3d import ESTACAS  # noqa: E402
 sys.path.insert(0, str(ESTACAS / "testes_plaxis3d" / "fakes"))
 import plxscripting.easy as F  # noqa: E402
 from estaca.plaxis3d import api  # noqa: E402
+from radier3d.contas import distancia_borda  # noqa: E402
 
 BIN = "C:\\Program Files\\Bentley\\"
 IN3, OUT3, IN2 = BIN + "Plaxis3D\\Plaxis3DInput.exe", BIN + "Plaxis3D\\Plaxis3DOutput.exe", BIN + "Plaxis2D\\Plaxis2DXInput.exe"
@@ -54,10 +55,18 @@ class Entrada(F.Input):
         super().gotomesh()
         # como no PLAXIS 3D 24.02: a coleção é Surfaces (Polygons não existe) e o fator já começa em 0,5 nas estruturas
         self.Surfaces = F.Colecao("Surfaces")
-        for p, _ in self.poligonos:
-            f = F.Obj(str(p) + "_1", CoarsenessFactor=F.Valor(0.5))
+        maes = {}
+        for p, pts in self.poligonos:
+            # superfície dentro de outra no mesmo plano: o pedaço fica com o nome da primeira, e só o grupo Polygon_N o conhece
+            mae = next((m for m, q in self.poligonos if m in maes and q[0][2] == pts[0][2]
+                        and all(distancia_borda(x, y, [v[:2] for v in q]) > -1e-6 for x, y, _ in pts)), p)
+            maes.setdefault(mae, []) if mae is p else None
+            f = F.Obj(f"{mae}_{len(maes[mae]) + 1}", CoarsenessFactor=F.Valor(0.5))
+            maes[mae].append(f)
             self.Surfaces.append(f)
             self.objs[str(f)] = f
+            self.objs[str(p)] = F.Colecao(str(p))
+            self.objs[str(p)].append(f)
         self.Surfaces.append(F.Obj("Polygon_99_1", CoarsenessFactor=F.Valor(1.0)))
 
     def gotostages(self):

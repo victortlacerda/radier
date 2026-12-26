@@ -1,8 +1,8 @@
 # Radier no PLAXIS 3D · em desenvolvimento
 
 Monta, calcula e lê o resultado de **radiers sem estacas** no PLAXIS 3D 2024.2 por Python, a partir do app de locação.
-**Rodou uma vez no PLAXIS real** (24.02.00.1144, 26/12/2026): o exemplo retangular montou, calculou e foi lido até o fim.
-O refino e a escolha da fase foram corrigidos depois disso e só passaram em PLAXIS simulado.
+**Rodou no PLAXIS real** (24.02.00.1144, 26/12/2026): o exemplo retangular, com refino 0,5 e 0,25, montou, calculou e foi
+lido até o fim. A carga distribuída na seção do pilar veio depois e só passou em PLAXIS simulado.
 
 ## Pastas
 
@@ -20,7 +20,8 @@ ficou de fora; o arquivo original não muda. Estacas têm programa próprio na p
 
 1. Dois cliques em **`APP_RADIER.bat`**. O app abre em `http://127.0.0.1:8790`; deixe a janela preta aberta.
 2. Na aba **Radier**, crie o contorno: retângulo, clique dos vértices na planta (tecla R) ou DXF com a camada marcada
-   como *Radiers*. Ponha os pilares colando do Excel (nome, x, y, N), por clique (tecla P) ou pela camada *Pilares*.
+   como *Radiers*. Ponha os pilares colando do Excel (nome, x, y, N e, de
+   preferência, os lados a e b da seção), por clique (tecla P) ou pela camada *Pilares*.
 3. Preencha a aba **Solo**. Sem solo, o programa não calcula. O modelo constitutivo é escolhido por camada.
 4. Na aba **PLAXIS 3D**, informe a senha do servidor de scripts e clique em **Rodar no PLAXIS 3D**. O projeto que estiver
    aberto no PLAXIS é fechado; o app pede confirmação antes.
@@ -38,10 +39,12 @@ Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) 
 | Radier | uma placa elástica isotrópica por contorno, na cota da **base** (contato com o solo) | retângulo [real]; polígono qualquer [não testado] |
 | Módulo | informado, ou Ecs da NBR 6118:2014, 8.2.8, pelo fck | cálculo |
 | Peso próprio | γ·d. Na parte enterrada sem escavação, desconta o solo no lugar do concreto | cálculo |
-| Cargas | distribuída na área toda (`surfload`) e pilares como carga pontual (`pointload`, Fz) | [real] |
+| Carga distribuída | na área toda (`surfload`) | [real] |
+| Pilar com seção a × b | superfície própria na cota da placa, com N ÷ (a·b) (`surfload`), como no app de sapatas | nas sapatas [real]; aqui, junto com a distribuída, [não testado] |
+| Pilar sem seção | carga pontual (`pointload`, Fz); **os picos de momento e cortante não servem para dimensionar** | [real] |
 | Escavação (opcional) | `extrude` do terreno até a base e `deactivate` do solo do volume | [tutorial] |
 | Interface (opcional) | `neginterface` sob a placa | [não testado] |
-| Malha | preset geral e `CoarsenessFactor` nas faces do radier, conferido por leitura (`nomes.refino` em `modelo_info.json`) | preset [real]; refino [não testado] |
+| Malha | preset geral e `CoarsenessFactor` nas faces do radier, conferido por leitura (`nomes.refino` em `modelo_info.json`) | [real]; nas áreas dos pilares [não testado] |
 | Fases | Initial (K0), Escavação (se houver), **Radier** (placa e peso), **Carga** (zera os deslocamentos) | [real], sem a escavação |
 | Resultados | curva carga × recalque no centro, vértices e pilares; mapa de recalque, M11, M22, M12, Q13 e Q23 nos nós | [real] |
 
@@ -60,18 +63,43 @@ comando e a grafia que funcionou) e `extracao_log.json`.
 - **Recalque:** só o da fase Carga; o do peso próprio fica na fase Radier.
 - **k_v:** pressão média da carga ÷ recalque médio na área. É um resultado do modelo, não uma propriedade do solo.
 - **Distorção:** maior recalque diferencial entre dois pilares ÷ distância entre eles.
-- **Momentos:** eixos locais e sinal do PLAXIS. Sob carga pontual, o pico depende da malha.
+- **Momentos e cortantes:** eixos locais e sinal do PLAXIS. Máximo e mínimo vêm de todos os nós, inclusive sob os pilares.
+
+## Picos sob os pilares
+
+No exemplo com carga pontual, no PLAXIS real, passar o refino de 0,5 para 0,25 mudou pouco o recalque e muito os picos:
+
+| | refino 0,5 | refino 0,25 |
+|---|---|---|
+| nós na placa | 315 | 1249 |
+| recalque máximo (mm) | 12,46 | 12,64 |
+| M11 mínimo (kNm/m) | −428 | −543 |
+| M22 mínimo (kNm/m) | −310 | −435 |
+| Q13 máximo (kN/m) | 356 | 841 |
+| Q23 máximo (kN/m) | 303 | 816 |
+
+É o que a teoria de placas prevê para carga pontual: perto dela o momento cresce com o logaritmo da distância e o cortante
+com o inverso. Com o elemento pela metade, o momento sob 1400 kN sobe P·(1+ν)/(4π)·ln 2 ≈ 93 kNm/m (o modelo deu 115 e 125),
+e o cortante dobraria (o modelo deu 2,4 e 2,7 vezes). Refinar mais não resolve.
+
+Com a seção informada, a carga se distribui em a × b e os picos passam a ter limite. O cortante na face do pilar continua alto,
+da ordem de N ÷ perímetro da seção. A placa não representa a espessura do concreto junto ao pilar, então leia o esforço na
+seção de cálculo da norma, e não o máximo da tabela.
 
 ## Refino da malha
 
 O PLAXIS já usa fator 0,5 nas faces com estrutura ou carga, sem ninguém pedir: na rodada real o elemento foi de 1,91 m sob o
 radier e 3,82 m no resto. O campo **Refino** substitui esse valor: 1 deixa a face igual ao resto, 0,5 repete o padrão do
-PLAXIS e menos de 0,5 refina mais. Os pontos dos pilares continuam com o 0,5 do PLAXIS.
+PLAXIS e menos de 0,5 refina mais. Vale também nas áreas dos pilares com seção; os pilares em um ponto continuam com o 0,5
+do PLAXIS. Confirmado no PLAXIS real com 0,25: `Polygon_1_1` passou de 0,5 para 0,25.
 
 ## Próximas rodadas reais
 
-1. `exemplos/radier_exemplo_refino_025_plaxis3d.json`. Compare com o exemplo comum (recalque máximo 12,46 mm, 315 nós na
-   placa): a malha tem de ficar mais fina. Com refino 0,5 a malha não deve mudar.
+1. `exemplos/radier_exemplo_pilar_040_refino_050_plaxis3d.json` e depois `..._refino_025_plaxis3d.json`. São o exemplo comum
+   com pilares de 0,40 × 0,40 m. Confira:
+   - nos dois, recalque máximo perto de 12,5 mm. Bem menor quer dizer que alguma carga não entrou;
+   - entre os dois, M11 e M22 mudando bem menos que os 27 % e 40 % da carga pontual;
+   - em `modelo_info.json`, `nomes.refino` com o radier e as áreas dos pilares, sem `[ignorado]`.
 2. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
 3. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
 

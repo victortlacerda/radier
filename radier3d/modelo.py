@@ -136,6 +136,13 @@ class RadierPlaxis3D(EstacasPlaxis3D):
                 sup = self.obj[c["radier"]]["superficie"]
                 carga = lista(tentar(log, f"surfload {c['alvo']}", lambda: g.surfload(sup)))[0]
                 definir(log, carga, "sigz", -c["q"])
+            elif c.get("cantos"):
+                # superfície própria no plano da placa, só com a carga, como no app de sapatas
+                area = lista(tentar(log, f"área do pilar {c['alvo']}", lambda: g.surface(*[(x, y, c["z"]) for x, y in c["cantos"]])))
+                area = achar(area, "Polygon") if len(area) > 1 else area[0]
+                carga = lista(tentar(log, f"surfload {c['alvo']}", lambda: g.surfload(area)))[0]
+                definir(log, carga, "sigz", -c["q"])
+                c = dict(c, area=nome_de(area))
             else:
                 res = lista(tentar(log, f"pointload {c['alvo']}",
                                    lambda: g.pointload((c["x"], c["y"], c["z"])),
@@ -169,17 +176,44 @@ class RadierPlaxis3D(EstacasPlaxis3D):
             return achados
         return tentar(self.log, f"faces de {nome} no modo Mesh", por_colecao, pelo_nome)
 
+    def _pedacos(self, nome):
+        """Pedaços da área de um pilar no modo Mesh. Ela divide o pedaço com o radier, e Polygon_2_1 pode não existir; quem
+        sabe os pedaços é o grupo Polygon_2 (visto pelo app de sapatas no PLAXIS real). Sem nada, devolve lista vazia."""
+        def folhas(obj, nivel=0):
+            try:
+                itens = list(obj) if nivel < 3 else []
+            except TypeError:                       # objeto simples: não é grupo
+                itens = []
+            return [f for it in itens for f in folhas(it, nivel + 1)] or [obj]
+        try:
+            achados = folhas(getattr(self.g_i, nome))
+            for p in achados:
+                valor(p.CoarsenessFactor)
+        except Exception as e:  # noqa: BLE001 - quem chama avisa
+            self.log.append(f"pedaços de {nome}: {e}"[:300])
+            return []
+        self.log.append(f"pedaços de {nome}: {', '.join(nome_de(p) for p in achados)}")
+        return achados
+
     def refinar(self, der, refino):
         """CoarsenessFactor da superfície do radier, conferido por leitura (um setattr sem erro pode não valer).
 
         Sem isto o PLAXIS já usa 0,5 nas faces com estrutura ou carga; por isso o fator é gravado sempre, também o 1."""
         self.nomes["refino"] = {}
+        opcional(self.log, "faces no modo Mesh", lambda: self.nomes.update(faces_mesh=[nome_de(p) for p in self.g_i.Surfaces]))
         for r in der["radiers"]:
-            nome = self.nomes["radiers"][r["nome"]]["superficie"]
+            nome, sem = self.nomes["radiers"][r["nome"]]["superficie"], []
+            areas = {c["alvo"]: c["area"] for c in self.nomes["cargas"] if c["radier"] == r["nome"] and c.get("area")}
 
             def aplicar():
                 faces = []
-                for p in self._faces(nome):
+                alvos = {nome_de(p): p for p in self._faces(nome)}
+                for pilar, area in areas.items():
+                    pedacos = self._pedacos(area)
+                    if not pedacos:
+                        sem.append(pilar)
+                    alvos.update({nome_de(p): p for p in pedacos})
+                for p in alvos.values():
                     antes = float(valor(p.CoarsenessFactor))
                     definir(self.log, p, "CoarsenessFactor", refino)
                     depois = float(valor(p.CoarsenessFactor))
@@ -189,6 +223,9 @@ class RadierPlaxis3D(EstacasPlaxis3D):
                 return faces
             faces = opcional(self.log, f"refino da malha em {r['nome']}", aplicar)
             self.nomes["refino"][r["nome"]] = faces
+            if faces and sem:
+                self.avisos.append(f"radier {r['nome']}: não achei no modo Mesh a área dos pilares {', '.join(sem[:8])}"
+                                   f"{'…' if len(sem) > 8 else ''}; confira o refino da malha ali.")
             if not faces:
                 self.avisos.append(f"radier {r['nome']}: o refino {refino:g} não foi aplicado; vale o padrão do PLAXIS "
                                    "(0,5 sob estruturas). Confira a malha sob o radier.")

@@ -74,6 +74,9 @@ checar(C.distancia_borda(*C.centroide(ele), ele) < 0 < C.distancia_borda(*C.pont
 checar(C.area_assinada(C.ler_radiers([{"contorno": [[0, 0], [0, 5], [5, 5], [5, 0], [0, 0]], "q_kPa": 1}])[0]["contorno"]) > 0,
        "contorno horário e fechado é normalizado")
 for d, t in ((com(contorno=[[0, 0], [5, 5], [5, 0], [0, 7]]), "cruza"), (com(contorno=[[0, 0], [1, 1]]), "3 vértices"), (com(z=1), "acima do terreno"),
+             (com(pilares=[{"nome": "P", "x": 5, "y": 5, "N_kN": 1, "a": .4}]), "os dois lados"), (com(pilares=[{"nome": "P", "x": .1, "y": 5, "N_kN": 1, "a": .4, "b": .4}]), "sai do contorno"),
+             (com(pilares=[{"nome": "P", "x": 5, "y": 5, "N_kN": 1, "a": .4, "b": 0}]), "b precisa"),
+             (com(pilares=[{"nome": n, "x": x, "y": 5, "N_kN": 1, "a": .4, "b": .4} for n, x in (("P", 5), ("Q", 5.3))]), "sobrepõem"),
              (com(d=0), "d precisa"), (com(q_kPa=0, pilares=[]), "sem carga"), (com(ligacao_estacas="x"), "ligacao"), (com(d="a"), "não é número"),
              (com(pilares=[{"nome": "P", "x": 40, "y": 0, "N_kN": 1}]), "fora do contorno"), (dict(BASE, radiers=[]), "não tem radier"),
              (dict(BASE, radiers=BASE["radiers"] * 2), "repetido"), ({k: v for k, v in BASE.items() if k != "solo"}, "falta o solo"),
@@ -108,11 +111,22 @@ sets = {(x[1], x[2]): x[3] for x in log if x[0] == "set"}
 checar(sets[("PlateMat_1", "d")] == .8 and perto(sets[("PlateMat_1", "gamma")], 8) and round(sets[("PlateMat_1", "E1")] / 1000) == 26838, "material da placa")
 checar(sum(v for (o, k), v in sets.items() if k == "Fz") == -6400 and sets[("SurfaceLoad_1", "sigz")] == -10, "cargas para baixo")
 checar(sets[("Polygon_1_1", "CoarsenessFactor")] == .5 and cmds.index("mesh") > cmds.index("gotomesh"), "refino da malha")
-checar(info["nomes"]["refino"] == {"R1": [{"face": "Polygon_1_1", "antes": .5, "depois": .5}]} and not info["avisos"] and ("Polygon_99_1", "CoarsenessFactor") not in sets, "refino conferido por leitura, só na face do radier")
+checar(info["nomes"]["refino"] == {"R1": [{"face": "Polygon_1_1", "antes": .5, "depois": .5}]} and ("Polygon_99_1", "CoarsenessFactor") not in sets, "refino conferido por leitura, só na face do radier")
 checar(not any("não encontrada" in x for x in json.load(open(S.RESULTADOS / "a" / "extracao_log.json", encoding="utf-8"))) and res["SumMstage_final"] == 1, "fase Carga achada com o sufixo do PLAXIS real")
 for q in (1, .25):
     _, log, info = roda(dict(BASE, modelo_radier=dict(BASE["modelo_radier"], refino=q)), f"refino{q}")
     checar(info["nomes"]["refino"]["R1"] == [{"face": "Polygon_1_1", "antes": .5, "depois": q}], f"refino {q} substitui o 0,5 do PLAXIS")
+SEC = com(pilares=[dict(p, a=.6, b=.4) if i else dict(p, a=.4, b=.8, rot_graus=30) for i, p in enumerate(BASE["radiers"][0]["pilares"])])
+r2, log, info = roda(SEC, "secao")
+cmds2 = [x[0] for x in log]
+checar(r2["ok"] and cmds2.count("pointload") == 0 and cmds2.count("surface") == 7 and cmds2.count("surfload") == 7 and cmds2.count("plate") == 1, f"pilar com seção: 6 áreas carregadas e nenhuma carga pontual ({r2['erro']})")
+s2 = {(x[1], x[2]): x[3] for x in log if x[0] == "set"}
+checar(perto(s2[("SurfaceLoad_2", "sigz")], -900 / .32, 1e-6) and perto(s2[("SurfaceLoad_3", "sigz")], -1400 / .24, 1e-6), "pressão na seção = N ÷ (a × b)")
+a1 = [x[1:] for x in log if x[0] == "surface"][1]
+checar(perto(C.area([p[:2] for p in a1]), .32, 1e-9) and all(p[2] == -1 for p in a1) and perto(math.degrees(math.atan2(a1[1][1] - a1[0][1], a1[1][0] - a1[0][0])), 30, 1e-6), "seção girada, na cota da base")
+checar(sum(x[0] == "activate" and "Load" in str(x[1]) for x in log) == 7, "ativa as 7 cargas")
+checar(len(info["nomes"]["refino"]["R1"]) == 7 and not info["avisos"] and not [x for x in info["log_api"] if x.startswith("[ignorado]")], f"refino no radier e nas áreas dos pilares, sem aviso {info['avisos']}")
+checar(perto(r2["resumo"][0]["carga_kN"], 8560) and len(r2["placas"]["R1"]) >= 169, "carga total igual e nós das áreas no mapa")
 w = res["resumo"][0]
 checar(perto(w["recalque_max_mm"], 48, 1e-3) and perto(w["recalque_min_mm"], 30, 1e-3) and perto(w["recalque_medio_mm"], 39, .1) and perto(w["diferencial_mm"], 18, 1e-3), "recalques")
 checar(perto(w["kv_kN_m3"], 8560 / 216 / (w["recalque_medio_mm"] / 1000), 1e-6) and perto(w["distorcao"], .001, 2e-4), "kv e distorção")
@@ -259,6 +273,15 @@ else:
         checar(c["radiers"][0]["contorno"] == [[0, 0], [18, 0], [18, 12], [0, 12]] and c["origem_global"] == {"x": 100, "y": 200}, "retângulo vira contorno local")
         checar(c["dominio_sugerido"]["xmin"] == -18 and c["dominio_sugerido"]["profundidade"] == 24, "domínio considera o radier")
         pg.fill("#rad0_pilares", "P1; 102,0; 202,0; 900\nP2\t116\t210\t1400"); pg.press("#rad0_pilares", "Tab")
+        pg.fill("#rad0_pilares", "P1; 102,0; 202,0; 900; 0,4; 0,6; 30\nP2\t116\t210\t1400\t\t"); pg.press("#rad0_pilares", "Tab")
+        q = pg.evaluate("__app.contrato().radiers[0].pilares")
+        checar(q[0] == {"nome": "P1", "x": 2, "y": 2, "N_kN": 900, "a": .4, "b": .6, "rot_graus": 30} and "a" not in q[1], "seção do pilar na lista, opcional")
+        w = " ".join(pg.evaluate("conferirRadiers()")); checar("sem seção (P2)" in w and "dimensionar" in w, "aviso do pico com carga pontual")
+        pg.fill("#rad0_pilares", "P1; 102,0; 202,0; 900; 0,4"); pg.press("#rad0_pilares", "Tab")
+        checar(len(pg.evaluate("__app.S.radiers[0].pilares")) == 2, "seção pela metade não entra")
+        pg.fill("#rad0_pilares", "P1; 102,0; 202,0; 900; 0,4; 0,6\nP2; 102,3; 202,0; 9; 0,4; 0,4\nP3; 100,1; 205; 9; 0,4; 0,4"); pg.press("#rad0_pilares", "Tab")
+        w = " ".join(pg.evaluate("conferirRadiers()")); checar("P1 e P2" in w and "sai do contorno: P3" in w and "sem seção" not in w, "seções sobrepostas e fora do contorno")
+        pg.fill("#rad0_pilares", "P1; 102,0; 202,0; 900; 0,4; 0,6; 30\nP2\t116\t210\t1400"); pg.press("#rad0_pilares", "Tab")
         pg.fill("#rad0_z", "-1"); pg.press("#rad0_z", "Tab"); pg.fill("#rad0_q", "12,5"); pg.press("#rad0_q", "Tab")
         r0 = pg.evaluate("__app.contrato().radiers[0]")
         checar([q["N_kN"] for q in r0["pilares"]] == [900, 1400] and r0["pilares"][1]["x"] == 16 and r0["z"] == -1 and r0["q_kPa"] == 12.5, "pilares colados e vírgula decimal")
@@ -298,6 +321,7 @@ else:
         pg.wait_for_timeout(300); pg.click("#dxfDetect")
         q = pg.evaluate("__app.S.radiers.at(-1)")
         checar(len(q["pts"]) == 6 and [(round(p["x"], 3), round(p["y"], 3)) for p in q["pilares"]] == [(1, 1), (1, 8)], "DXF: contorno em L e só os pilares de dentro")
+        checar(perto(q["pilares"][0]["a"], .4) and perto(q["pilares"][0]["b"], .4) and perto(q["pilares"][1]["a"], .354, 1e-3), "DXF: seção do retângulo e do círculo")
         # rodar o exemplo e ver o resultado
         pg.evaluate("c => __app.carregarContrato(c)", BASE)
         if os.environ.get("PRINT"):
@@ -305,6 +329,7 @@ else:
         pg.click("#tabs button[data-t=exp]"); pg.fill("#plxSenha", "x"); pg.click("#plxRodar")
         pg.wait_for_selector("#plxConfirma:visible"); pg.click("#plxSim"); pg.wait_for_selector("#gMapa", timeout=20000)
         checar("48,0" in pg.inner_text("#res .rol") and pg.locator("#gCurva svg path").count() > 2, "resultado na tela")
+        checar(pg.locator("#picoPontual").count() == 1, "aviso do pico junto dos momentos")
         pg.hover("#gMapa svg"); checar("mm em x" in pg.inner_text("#gMapa .dica"), "dica do mapa")
         if os.environ.get("PRINT"):
             pg.screenshot(path=os.environ["PRINT"] + "_res.png", full_page=True)
@@ -312,6 +337,10 @@ else:
         pg.click('#res tr[data-p="R1: P5"]'); checar(pg.input_value("#selCurva") == "R1: P5", "clicar no pilar mostra a curva dele")
         if os.environ.get("PRINT"):
             pg.locator("#gMapa").screenshot(path=os.environ["PRINT"] + "_m11.png")
+        pg.evaluate("c => __app.carregarContrato(c)", SEC); pg.click("#resFecha") if pg.locator("#resFecha").count() else None
+        checar(C.ler_radiers(pg.evaluate("__app.contrato().radiers")) == C.ler_radiers(SEC["radiers"]), "seção vai e volta igual ao arquivo")
+        if os.environ.get("PRINT"):
+            pg.reload(); pg.evaluate("c => __app.carregarContrato(c)", SEC); pg.click("#tabs button[data-t=rad]"); pg.keyboard.press("f"); pg.wait_for_timeout(300); pg.screenshot(path=os.environ["PRINT"] + "_secao.png")
         checar(not erros, f"sem erros de JavaScript {erros}")
         b.close()
 srv.shutdown()

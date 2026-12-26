@@ -9,7 +9,8 @@ Definição de um radier (lista "radiers" do contrato; também em locacao-fundac
   E | fck_MPa      módulo (kN/m2) ou, sem ele, Ecs da NBR 6118 pelo fck (padrão 25 MPa)
   nu, gamma        0,2 e 25 kN/m3
   q_kPa            carga distribuída na área toda, positiva para baixo
-  pilares          [{"nome", "x", "y", "N_kN"}], N positivo para baixo
+  pilares          [{"nome", "x", "y", "N_kN", "a", "b", "rot_graus"}], N positivo para baixo. a × b (m) é a seção, a em x e
+                   b em y antes do giro. Com a e b a carga entra distribuída nessa área; sem eles, em um ponto
   interface        interface solo-placa sob o radier (padrão false)
   escavar          remove o solo acima da base (padrão false: o solo acima fica)
   ligacao_estacas  "rigida", "rotulada" ou "livre"; só o radier estaqueado usa
@@ -34,6 +35,10 @@ LIGACOES = ("rigida", "rotulada", "livre")
 def vertices_retangulo(cx, cy, Lx, Ly, rot_graus=0.0):
     """Vértices, no sentido anti-horário, de um retângulo de centro (cx, cy) girado rot_graus a partir de x."""
     return [list(p) for p in CL._cantos(cx, cy, Lx, Ly, rot_graus)]
+
+
+def cantos_pilar(p):
+    return vertices_retangulo(p["x"], p["y"], p["a"], p["b"], p["rot_graus"])
 
 
 def area_assinada(P):
@@ -182,6 +187,18 @@ def ler_radiers(itens):
                  "N_kN": _num(p.get("N_kN"), f"{onde}, pilar {n}", "N_kN", 0)}
             if distancia_borda(q["x"], q["y"], P) < -1e-6:
                 raise ErroEntrada(f"{onde}: o pilar {n} está fora do contorno")
+            if p.get("a") is not None or p.get("b") is not None:
+                for k in ("a", "b"):
+                    if p.get(k) is None:
+                        raise ErroEntrada(f"{onde}, pilar {n}: informe os dois lados da seção (a e b) ou nenhum")
+                    q[k] = _num(p[k], f"{onde}, pilar {n}", k, 0, True)
+                q["rot_graus"] = _num(p.get("rot_graus") or 0.0, f"{onde}, pilar {n}", "rot_graus")
+                C = cantos_pilar(q)
+                if any(distancia_borda(x, y, P) < -1e-6 for x, y in C) or any(distancia_borda(x, y, C) > 1e-6 for x, y in P):
+                    raise ErroEntrada(f"{onde}: a seção do pilar {n} sai do contorno")
+                for o in pil:
+                    if "a" in o and sobrepostos(C, cantos_pilar(o)):
+                        raise ErroEntrada(f"{onde}: as seções dos pilares {o['nome']} e {n} se tocam ou se sobrepõem")
             pil.append(q)
         r["pilares"] = pil
         out.append(r)
@@ -266,8 +283,11 @@ def cargas(radiers, fator=1.0):
                         "F": r["q_kPa"] * fator * area(r["contorno"])})
         for p in r["pilares"]:
             if p["N_kN"] > 0:
-                out.append({"tipo": "pilar", "radier": r["nome"], "alvo": p["nome"], "x": p["x"], "y": p["y"], "z": r["z"],
-                            "F": p["N_kN"] * fator})
+                c = {"tipo": "pilar", "radier": r["nome"], "alvo": p["nome"], "x": p["x"], "y": p["y"], "z": r["z"],
+                     "F": p["N_kN"] * fator}
+                if "a" in p:            # na área da seção: q em kPa, sobre os cantos já girados
+                    c.update(cantos=cantos_pilar(p), q=c["F"] / (p["a"] * p["b"]))
+                out.append(c)
     return out
 
 
@@ -342,6 +362,11 @@ def avisos(caso, dom, rs):
             if caso["nivel_agua"] > r["z"]:
                 A.append(f"radier {n}: o nível d'água fica acima do fundo da escavação e o modelo não rebaixa a água; "
                          "confira as poropressões.")
+        soltos = [p["nome"] for p in r["pilares"] if "a" not in p and p["N_kN"] > 0]
+        if soltos:
+            A.append(f"radier {n}: pilar sem seção ({', '.join(soltos[:8])}{'…' if len(soltos) > 8 else ''}). A carga entra em um "
+                     "ponto, e os picos de momento e cortante ali crescem com o refino da malha: não servem para dimensionar. "
+                     "Informe a seção (a e b) do pilar.")
         for i, p in enumerate(r["pilares"]):
             if distancia_borda(p["x"], p["y"], r["contorno"]) < r["d"]:
                 A.append(f"radier {n}: pilar {p['nome']} a menos de uma espessura da borda.")
@@ -370,7 +395,7 @@ def resumo(caso, der):
               f"  Peso próprio {br(r['peso_kN'], 0)} kN (aplicado {br(r['peso_aplicado_kN'], 0)} kN);  carga "
               f"{br(r['carga_kN'], 0)} kN com fator {br(m['fator_carga'])}, média {br(r['carga_kN'] / r['area'], 1)} kPa",
               f"  Distribuída {br(r['q_kPa'], 1)} kPa;  {len(r['pilares'])} pilar(es): "
-              + (", ".join(f"{p['nome']} {br(p['N_kN'], 0)} kN" for p in r["pilares"][:40]) or "-")]
+              + (", ".join(f"{p['nome']} {br(p['N_kN'], 0)} kN" + (f" em {br(p['a'])} × {br(p['b'])} m" if "a" in p else " em um ponto") for p in r["pilares"][:40]) or "-")]
     if der["avisos"]:
         L += ["Avisos:"] + ["  - " + a for a in der["avisos"]]
     return "\n".join(L)
