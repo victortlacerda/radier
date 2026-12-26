@@ -153,12 +153,19 @@ ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e
 
 A força ao solo é carga + peso aplicado + solo sobre o radier (17 kPa) − estacas; não desconta o atrito lateral do solo de cima.
 Nos casos com solo em cima, todos os nós da borda marcam 17,00 kPa, o valor inicial. O cortante da placa na borda, que devia ser zero,
-soma 2.521, 614 e 605 kN, perto do que falta. **Causa provável, ainda não confirmada:** na borda a interface não tem par de nós, e a
-força passa por ali direto da placa ao solo.
+soma 2.521, 614 e 605 kN, perto do que falta. O deslocamento relativo ali é zero nas duas fases: **a borda não trabalha como
+interface**, e parte da força passa por ela direto da placa ao solo.
 
-O teste é `folga_interface` (m, no JSON; sem campo na tela): a interface sai do contorno, em superfície própria, e a borda da placa
-ganha par de nós. Ele também grava `radier_contato_pontos.csv`, com a tensão
-em cada nó e ponto de tensão, sem média entre elementos, para integrar só os elementos de dentro do contorno. [não testado]
+Levar a interface 1 m além do contorno não resolveu (teste no PLAXIS real, com escavação; código no commit c24f3fb, retirado depois):
+
+| Caso com folga de 1 m | integral exata nos elementos sob o radier (kN) | força que vai ao solo (kN) | falta |
+|---|---|---|---|
+| radier de 18 × 12 m | 11.652 | 12.880 | 9,5 % |
+| radier estaqueado de 8 × 8 m | 948 | 1.168 | 19 % |
+
+A falta diminui, mas não some. Na faixa de fora, a interface recebe 914 kN (radier) e 138 kN (estaqueado) além do peso do solo que está
+sobre ela, o que indica que a placa, presa ao solo ao lado, ainda descarrega por ali. O recalque do radier subiu 2,6 % (13,18 contra 12,84 mm
+sem interface). Por isso a folga não entrou no programa, e o aviso continua. Integrar pela média dos nós engana: dava 5,6 e 4 % de falta.
 
 Para o total no solo, use o equilíbrio. Recalque e esforços não dependem dessa leitura.
 
@@ -172,9 +179,6 @@ Solo fictício; refino 0,25 no radier e automático nos pilares (0,035, aceito).
 | `radier_exemplo_interface_plaxis3d.json` | 8.560 kN; 12,79 mm; interface criada e ativada, mas a pressão não fecha (acima) |
 | `radier_exemplo_contorno_L_plaxis3d.json` | 156 m², sem nós no vazio, pilar girado 30° no lugar; 5.660 kN; 10,66 mm |
 | `radier_exemplo_contorno_L_escavacao_2_camadas_plaxis3d.json` | dois pedaços desativados; 5.660 kN; 10,48 mm |
-
-Falta: `radier_exemplo_interface_folga_escavado_plaxis3d.json`. Sem solo em cima, a força no solo é 8.560 + 4.320 = **12.880 kN**.
-A integral dos elementos de dentro do contorno deve dar isso; se der, a causa está confirmada.
 
 ## Limitações
 

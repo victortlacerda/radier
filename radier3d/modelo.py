@@ -5,7 +5,7 @@ Origem de cada comando:
   [validado]    = já rodou no PLAXIS 3D 2024.2 pelos scripts de sapata/ (surface, plate, surfload, mesh, K0, fases);
   [tutorial]    = log oficial da Bentley, Tutorial 1 (Casos B e C): platemat com "Gamma" e "D3d", extrude do volume
                   escavado, delete da superfície auxiliar, deactivate de Soil_<camada>_Soil_<volume>, pointload + Fz;
-  [não testado] = escrito pela documentação (interface com folga além da placa).
+  [não testado] = escrito pela documentação (interface sob a placa, coleção do refino no modo Mesh).
 
 Fases: Initial (K0) -> [Escavação] -> [fases extras da subclasse] -> Radier -> Carga.
 O radier estaqueado aproveita esta classe: sobrescreve estruturas_extra() e fases_extra() (ver README).
@@ -22,7 +22,7 @@ from estaca.plaxis3d.api import ConexaoPerdida, ErroPlaxis, achar, ativar, defin
 from estaca.plaxis3d.modelo import EstacasPlaxis3D
 
 from .conexao import conectar
-from .contas import alargado, elemento_pedido, refino_area
+from .contas import elemento_pedido, refino_area
 
 MAX_PONTOS = 40
 
@@ -55,13 +55,7 @@ def criar_radier(m, r):
     inter = None
     if r["interface"]:
         # contorno anti-horário: normal para cima, então o lado do solo (embaixo) é o negativo
-        # sem folga, a borda da interface não tem par de nós e a força passa por ali direto da placa ao solo
-        base = sup
-        if r.get("folga_interface"):
-            base = lista(tentar(log, f"superfície da interface {r['nome']}", lambda: g.surface(
-                *[(x, y, r["z"]) for x, y in alargado(r["contorno"], r["folga_interface"])])))
-            base = achar(base, "Polygon") if len(base) > 1 else base[0]
-        inter = lista(tentar(log, f"interface sob {r['nome']}", lambda: g.neginterface(base)))[0]
+        inter = lista(tentar(log, f"interface sob {r['nome']} [não testado]", lambda: g.neginterface(sup)))[0]
     return {"superficie": sup, "placa": placa, "interface": inter}
 
 
@@ -300,7 +294,7 @@ class RadierPlaxis3D(EstacasPlaxis3D):
                     for i in achados:
                         self.g_i.activate(i, fase)
                     return True
-                tentar(self.log, f"activate interface {nome}",
+                tentar(self.log, f"activate interface {nome} [não testado]",
                        lambda o=o: self.g_i.activate(o["interface"], fase), ativar_interface)
 
     def conferir_cargas(self, der, fase):
@@ -441,7 +435,7 @@ class RadierPlaxis3D(EstacasPlaxis3D):
 
 
 CHAVES_RADIER = ("nome", "contorno", "z", "d", "area", "B", "centro", "E_kN_m2", "nu", "gamma", "gamma_placa", "peso_kN",
-                 "peso_aplicado_kN", "carga_kN", "q_kPa", "pilares", "interface", "folga_interface", "escavar", "ligacao_estacas")
+                 "peso_aplicado_kN", "carga_kN", "q_kPa", "pilares", "interface", "escavar", "ligacao_estacas")
 
 
 def rodar(s_i, g_i, caso, der, pasta, senha=None, calcular=True, eco=print, classe=RadierPlaxis3D):

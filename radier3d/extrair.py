@@ -44,14 +44,14 @@ class ExtratorRadier(Extrator):
         return linhas
 
     # ------------------------------------------------------------------ placa
-    def _resultado(self, grupo, *nomes, onde="node"):
+    def _resultado(self, grupo, *nomes):
         g_o = self.g_o
         rt = getattr(g_o.ResultTypes, grupo)
         tipo = tentar(self.log, f"ResultTypes.{grupo} {nomes}", *[lambda n=n: getattr(rt, n) for n in nomes])
         passo = list(self.fase.Steps.value)[-1]
         return _vals(tentar(self.log, f"getresults {grupo}.{nomes[0]}",
-                            lambda: g_o.getresults(self.fase, tipo, onde),
-                            lambda: g_o.getresults(passo, tipo, onde)))
+                            lambda: g_o.getresults(self.fase, tipo, "node"),
+                            lambda: g_o.getresults(passo, tipo, "node")))
 
     def _por_radier(self, grupo, campos):
         """{radier: [{x, y, campo...}]}. Nó repetido em elementos vizinhos vira um só, com a média dos valores."""
@@ -92,17 +92,6 @@ class ExtratorRadier(Extrator):
         return {k: [{"x": n["x"], "y": n["y"], "pressao_kPa": -n["s"]} for n in nos if n["s"] is not None]
                 for k, nos in por.items()}
 
-    def contato_pontos(self):
-        """Interface com folga (teste): tensão normal sem média, nos nós e nos pontos de tensão, na ordem do PLAXIS. No real vêm
-        6 por elemento, o que permite integrar só os elementos de dentro do contorno, sem misturar com os de fora na borda."""
-        out = []
-        for onde in ("node", "stresspoint"):
-            def ler(onde=onde):
-                X, Y, Z, s = (self._resultado("Interface", k, onde=onde) for k in ("X", "Y", "Z", "InterfaceEffectiveNormalStress"))
-                return [{"onde": onde, "i": i, "X": x, "Y": y, "Z": z, "s": t} for i, (x, y, z, t) in enumerate(zip(X, Y, Z, s))]
-            out += opcional(self.log, f"interface sem média: {onde}", ler) or []
-        return out
-
     # ------------------------------------------------------------------ tudo
     def faltas_radier(self, curva, placas, contato, ms):
         """O que devia ter vindo do Output e não veio: qualquer item torna o resultado incompleto."""
@@ -138,9 +127,6 @@ class ExtratorRadier(Extrator):
         contato = {}
         if any(r["interface"] for r in self.info["radiers"]):
             contato = self._ler_etapa("a pressão de contato", lambda: opcional(self.log, "contato", self.contato)) or {}
-        pontos = []
-        if any(r["interface"] and r.get("folga_interface") for r in self.info["radiers"]):
-            pontos = self._ler_etapa("os pontos da interface", lambda: opcional(self.log, "pontos da interface", self.contato_pontos)) or []
         ms = self._ler_etapa("a parcela final da carga", lambda: opcional(
             self.log, "SumMstage final", lambda: mstage(list(self.fase.Steps.value)[-1])))
         self.faltas = self.faltas_radier(curva, placas, contato, ms)
@@ -149,9 +135,6 @@ class ExtratorRadier(Extrator):
                                  for r in self.info["radiers"]]}
         os.makedirs(pasta, exist_ok=True)
         arqs = gravar(pasta, self.info, self.dados)
-        if pontos:
-            arqs["contato_pontos"] = _csv(pasta, "radier_contato_pontos.csv", ["onde", "indice", "x_m", "y_m", "z_m", "tensao_efetiva_kPa"],
-                                          [[p["onde"], p["i"]] + [_n(p[k], 4) for k in ("X", "Y", "Z", "s")] for p in pontos])
         with open(os.path.join(pasta, "extracao_log.json"), "w", encoding="utf-8") as fh:
             json.dump(self.log, fh, ensure_ascii=False, indent=1)
         return arqs
