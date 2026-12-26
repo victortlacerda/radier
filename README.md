@@ -106,6 +106,9 @@ radier / refino sob os pilares; valores dos seis pilares juntos):
 - **Dentro da seção são só dois níveis de malha**, 9 e 65 nós: 0,05 e 0,035 deram os mesmos 65. A concordância entre os dois não
   prova convergência ali. Supondo erro proporcional ao tamanho do elemento (0,40 para 0,11 m) ou ao quadrado dele, ainda faltaria
   de 0,5 a 3 % nos momentos e de 2 a 8 % no cortante. É estimativa, e uma terceira malha é que confirma.
+- **A convergência dentro da seção continua sem prova.** A tentativa com fator 0,02 não valeu: o PLAXIS recusou
+  ("CoarsenessFactor must be between 0.03125 and 8"), o app avisou e usou 0,25 ali, e a seção voltou a 9 nós. Para ir além é
+  preciso afinar a malha geral (veja *Próximas rodadas reais*).
 - O recalque quase não depende disso.
 
 O cortante na face é da ordem de N ÷ perímetro da seção (875 kN/m para 1400 kN). A placa não representa a espessura do concreto
@@ -121,7 +124,7 @@ do PLAXIS. Confirmado no PLAXIS real com 0,25: `Polygon_1_1` passou de 0,5 para 
 **Refino sob os pilares** (`refino_pilares`) vale só nas áreas dos pilares com seção. Em branco, é automático: elemento de 1/3 do
 menor lado de cada pilar, com fator mínimo de 0,035. O PLAXIS pede ali um elemento de fator × (fator da malha geral) × diagonal do
 modelo; no exemplo, 3,82 m × fator. O resultado mostra os nós em cada seção e avisa quando são menos de 25, e a conferência avisa
-quando o elemento pedido passa da metade do lado. Os fatores 0,05 e 0,035 informados à mão foram aceitos no PLAXIS real; o
+quando o elemento pedido passa da metade do lado. Os dois refinos vão de 0,03125, o menor fator que o PLAXIS aceita, a 1. Os fatores 0,05 e 0,035 informados à mão foram aceitos no PLAXIS real; o
 automático só passou em PLAXIS simulado, e no exemplo ele dá os mesmos 0,035.
 
 ## Cargas sobrepostas
@@ -137,9 +140,11 @@ ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e
 
 ## Próximas rodadas reais
 
-1. `exemplos/radier_exemplo_pilar_040_refino_025_pilares_0020_plaxis3d.json`: fator 0,02 sob os pilares, elemento pedido de
-   0,08 m. A seção tem de passar dos 65 nós; só então serve de terceira malha para M11, M22 e cortante. Não achei nos manuais o
-   menor fator aceito: se o PLAXIS recusar, o app avisa. [não testado]
+1. `exemplos/radier_exemplo_pilar_040_malha_muito_fina_plaxis3d.json`: malha geral *very fine*, refino 0,5 no radier (elemento de
+   0,96 m, o mesmo das rodadas com 0,25) e 0,03125 sob os pilares (elemento pedido de 0,06 m, contra 0,13 m). **Critério: mais de
+   65 nós em cada seção**; se não passar, a rodada não serve. Aí compare M11, M22 e cortante com a coluna 0,25 / 0,035 acima. A
+   malha do solo também fica mais fina, então parte da diferença pode vir dela, e o cálculo deve demorar bem mais que o minuto
+   das outras. [não testado]
 2. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
 3. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
 

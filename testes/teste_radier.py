@@ -145,6 +145,16 @@ AUTO = copy.deepcopy(SEC); AUTO["radiers"][0]["pilares"][0].update(a=1.2, b=.9)
 _, _, info = roda(AUTO, "refino_auto")
 ff = {f["face"]: f["depois"] for f in info["nomes"]["refino"]["R1"]}
 checar(perto(ff["Polygon_1_2"], .3 / 3.82263, 1e-3) and ff["Polygon_1_3"] == .035 and ff["Polygon_1_1"] == .5, f"refino automático: 1/3 do menor lado de cada pilar, até 0,035 {ff}")
+for k in ("refino", "refino_pilares"):
+    for q, passa in ((.02, False), (.0312, False), (.03125, True), (1, True), (2, False)):
+        try:
+            C.derivados(C.de_contrato(dict(SEC, modelo_radier=dict(SEC["modelo_radier"], **{k: q})))[0]); ok = True
+        except C.ErroEntrada as e:
+            ok = "0,03125" not in str(e)
+        checar(ok == passa, f"{k} = {q}: {'aceita' if passa else 'recusa antes do PLAXIS'}")
+r3, _, info = roda(json.load(open(RAIZ / "exemplos" / "radier_exemplo_pilar_040_malha_muito_fina_plaxis3d.json", encoding="utf-8")), "muito_fina")
+ff = {f["face"]: f["depois"] for f in info["nomes"]["refino"]["R1"]}
+checar(r3["ok"] and ff.pop("Polygon_1_1") == .5 and set(ff.values()) == {.03125} and not [a for a in r3["avisos"] if "refino" in a], "caso da malha muito fina: 0,03125 exato nos pilares, sem recusa")
 grosso = C.de_contrato(dict(SEC, modelo_radier=dict(SEC["modelo_radier"], malha="very coarse")))[0]
 checar(any("malha geral mais fina" in a for a in C.derivados(grosso)["avisos"]), "malha geral grossa demais para o automático: avisa")
 checar(all(p["nos_secao"] >= 1 for p in r3["resumo"][0]["pilares"]) and "nos_secao" not in res["resumo"][0]["pilares"][0], "nós na seção de cada pilar")
@@ -391,6 +401,8 @@ else:
         pg.evaluate("c => __app.carregarContrato(c)", FINO); m = pg.evaluate("__app.contrato().modelo_radier")
         pg.evaluate("c => __app.carregarContrato(c)", SEC); m2 = pg.evaluate("__app.contrato().modelo_radier")
         checar(m["refino_pilares"] == .05 and "refino_pilares" not in m2 and pg.input_value("#mod_refino_pil") == "", "refino dos pilares vai e volta, e é opcional")
+        lidos = pg.evaluate("""() => ["0,02", "0,03125"].map(v => { const e = document.getElementById("mod_refino_pil"); e.value = v; e.dispatchEvent(new Event("change")); return __app.contrato().modelo_radier.refino_pilares ?? null; })""")
+        checar(lidos == [None, .03125], f"tela recusa refino abaixo de 0,03125 {lidos}")
         checar(not erros, f"sem erros de JavaScript {erros}")
         b.close()
 srv.shutdown()

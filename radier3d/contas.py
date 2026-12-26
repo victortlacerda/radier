@@ -316,11 +316,9 @@ def derivados(caso):
     m = caso["modelo"]
     _num(m["fator_carga"], "modelo", "fator_carga", 0, True)
     _num(m["passos"], "modelo", "passos", 1)
-    _num(m["refino"], "modelo", "refino", 0, True)
-    if m["refino"] > 1:
-        raise ErroEntrada("modelo: refino precisa ficar entre 0 e 1 (1 = sem refino)")
-    if m.get("refino_pilares") is not None and _num(m["refino_pilares"], "modelo", "refino_pilares", 0, True) > 1:
-        raise ErroEntrada("modelo: refino_pilares precisa ficar entre 0 e 1")
+    for k in ("refino", "refino_pilares"):
+        if (k == "refino" or m.get(k) is not None) and not FATOR_MIN <= _num(m[k], "modelo", k) <= 1:
+            raise ErroEntrada(f"modelo: {k} precisa ficar entre 0,03125 (o menor que o PLAXIS aceita) e 1 (igual ao resto da malha)")
     if m["malha"] not in E.PRESETS_MALHA:
         raise ErroEntrada(f"malha desconhecida: {m['malha']}")
     dom = dominio(caso)
@@ -336,6 +334,7 @@ def derivados(caso):
             "fator_malha": E.PRESETS_MALHA[m["malha"]], "avisos": avisos(caso, dom, rs)}
 
 
+FATOR_MIN = 0.03125      # "CoarsenessFactor must be between 0.03125 and 8" (PLAXIS 3D real); acima de 1 só engrossa a malha
 REFINO_MIN = 0.035       # menor fator pedido no automático; aceito pelo PLAXIS real
 
 
@@ -351,7 +350,9 @@ def elemento_global(caso, dom):
 def refino_area(lado, elemento, refino, refino_pilares=None):
     """Fator de malha na área de um pilar de menor lado `lado`: o informado ou, no automático, elemento de 1/3 do lado, como no
     app de sapatas. elemento = tamanho pedido com fator 1."""
-    return round(refino_pilares or min(refino, max(REFINO_MIN, lado / 3 / elemento)), 4)
+    if refino_pilares:
+        return refino_pilares
+    return min(refino, round(max(REFINO_MIN, lado / 3 / elemento), 4))
 
 
 def avisos(caso, dom, rs):
@@ -411,7 +412,7 @@ def resumo(caso, der):
     L = [f"Caso: {caso['id']}   ({len(der['radiers'])} radier(s))",
          f"Domínio ({d['fonte']}): x {br(d['xmin'])} a {br(d['xmax'])}, y {br(d['ymin'])} a {br(d['ymax'])}, profundidade "
          f"{br(d['profundidade'])} m;  NA em z = {br(caso['nivel_agua'])} m;  malha {m['malha']}, refino no radier {br(m['refino'])}"
-         + (f", nos pilares {br(m['refino_pilares'], 3)}" if m.get("refino_pilares") else
+         + (f", nos pilares {br(m['refino_pilares'], 5)}" if m.get("refino_pilares") else
             f", nos pilares {' e '.join(br(f, 3) for f in fs)} (automático)" if (fs := sorted({
                 refino_area(min(p["a"], p["b"]), elemento_global(caso, d), m["refino"]) for r in der["radiers"] for p in r["pilares"] if "a" in p})) else ""),
          "Camadas:"]

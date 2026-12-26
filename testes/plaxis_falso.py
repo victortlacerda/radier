@@ -56,6 +56,13 @@ class PorFase:
             self.v[str(fase)] = x
 
 
+class Face(F.Obj):
+    def __setattr__(self, k, v):
+        if k == "CoarsenessFactor" and not 0.03125 <= v <= 8:
+            raise RuntimeError("CoarsenessFactor must be between 0.03125 and 8")       # como no PLAXIS 3D 24.02
+        super().__setattr__(k, v)
+
+
 FALHAS = set()       # "sigz" = gravar na fase não tem efeito; "forma" = só aceita .set(); "value" = .value não dá número; "some" e "ponto" = a carga não aparece
 
 
@@ -107,7 +114,7 @@ class Entrada(F.Input):
             mae = next((m for m, q in self.poligonos if m in maes and q[0][2] == pts[0][2]
                         and all(distancia_borda(x, y, [v[:2] for v in q]) > -1e-6 for x, y, _ in pts)), p)
             maes.setdefault(mae, []) if mae is p else None
-            f = F.Obj(f"{mae}_{len(maes[mae]) + 1}", CoarsenessFactor=F.Valor(0.5))
+            f = Face(f"{mae}_{len(maes[mae]) + 1}", CoarsenessFactor=F.Valor(0.5))
             maes[mae].append(f)
             self.Surfaces.append(f)
             self.objs[str(f)] = f
