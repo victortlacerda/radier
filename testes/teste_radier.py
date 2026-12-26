@@ -192,6 +192,8 @@ checar(res["ok"] and info["nomes"]["fases"] == ["Escavação", "Radier", "Carga"
 checar(sorted(map(str, des)) == ["Soil_1_Soil_3_1", "Soil_3_Soil_3_1"], f"desativa só o solo escavado {des}")
 checar([x[0] for x in log].count("delete") == 1 and any(x[0] == "activate" and "Interface" in str(x[1]) for x in log), "apaga a superfície auxiliar e ativa a interface")
 checar(perto(res["resumo"][0]["contato_max_kPa"], 58), "pressão de contato")
+checar(any("não use a pressão" in a.lower() for a in res["avisos"]) and any(C.AVISO_CONTATO in a for a in C.derivados(C.de_contrato(com(interface=True))[0])["avisos"]), "avisa que a pressão da interface não é a de contato")
+checar(not any("não use a pressão" in a.lower() for a in roda(BASE, "sem_interface")[0]["avisos"]), "sem interface, sem esse aviso")
 
 d = copy.deepcopy(BASE)
 d["radiers"].append({"nome": "R2", "contorno": C.vertices_retangulo(30, 6, 6, 6, 0), "z": -2, "d": .5, "q_kPa": 50})
@@ -480,6 +482,9 @@ else:
         vistos = []
         for x in (quebrado, antigo, certo):
             pg.evaluate("r => mostrarRadier(r)", json.loads(json.dumps(S.limpo(x), default=str))); vistos.append(pg.locator("#incompleto").count())
+        nada = pg.locator("#contatoIncerto").count()
+        pg.evaluate("r => mostrarRadier(r)", json.loads(json.dumps(S.limpo(dict(certo, contato={"R1": [{"x": 1, "y": 1, "pressao_kPa": 50}, {"x": 2, "y": 1, "pressao_kPa": 51}, {"x": 1, "y": 2, "pressao_kPa": 52}]})), default=str)))
+        checar(nada == 0 and pg.locator("#contatoIncerto").count() == 1, "tela: aviso da pressão de contato só com interface")
         checar(vistos == [1, 1, 0], f"tela: resultado incompleto, também o de versão antiga {vistos}")
         pg.evaluate("c => __app.carregarContrato(c)", FINO); m = pg.evaluate("__app.contrato().modelo_radier")
         pg.evaluate("c => __app.carregarContrato(c)", SEC); m2 = pg.evaluate("__app.contrato().modelo_radier")

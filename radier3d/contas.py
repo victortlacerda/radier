@@ -28,6 +28,8 @@ from estaca.plaxis3d.entrada import ErroEntrada, br
 PADRAO_RADIER = {"z": 0.0, "d": 0.6, "E": None, "fck_MPa": 25.0, "nu": 0.2, "gamma": 25.0, "q_kPa": 0.0, "pilares": [],
                  "interface": False, "escavar": False, "ligacao_estacas": "rigida"}
 PADRAO_MODELO = {"fator_carga": 1.0, "passos": 20, "malha": "medium", "refino": 0.5, "refino_pilares": None}   # None = automático
+AVISO_CONTATO = ("não use a pressão lida na interface como pressão de contato. Nos testes no PLAXIS real, faltou nela de 20 a 40 % da "
+                 "força que vai ao solo, e os valores na borda não representam o contato.")
 LIGACOES = ("rigida", "rotulada", "livre")
 
 
@@ -388,6 +390,8 @@ def avisos(caso, dom, rs):
         if r["z"] < 0 and not r["escavar"]:
             A.append(f"radier {n}: o solo acima da base (até {br(-r['z'])} m) continua no modelo e ajuda a segurar o radier. "
                      "Marque a escavação se ele não vai existir.")
+        if r["interface"]:
+            A.append(f"radier {n}: {AVISO_CONTATO}")
         if r["escavar"] and r["z"] < 0:
             A.append(f"radier {n}: a escavação de {br(-r['z'])} m é vertical e sem contenção; pode romper antes de o radier entrar.")
             if caso["nivel_agua"] > r["z"]:

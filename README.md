@@ -38,17 +38,17 @@ Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) 
 | Parte | Como | Origem |
 |---|---|---|
 | Solo, contorno, NA, K0 | classe comum de `estaca.plaxis3d` | [real] com 2 camadas em Mohr-Coulomb |
-| Radier | uma placa elástica isotrópica por contorno, na cota da **base** (contato com o solo) | retângulo [real]; polígono qualquer [não testado] |
+| Radier | uma placa elástica isotrópica por contorno, na cota da **base** (contato com o solo) | retângulo e L [real] |
 | Módulo | informado, ou Ecs da NBR 6118:2014, 8.2.8, pelo fck | cálculo |
 | Peso próprio | γ·d. Na parte enterrada sem escavação, desconta o solo no lugar do concreto | cálculo |
 | Carga distribuída | na área toda (`surfload`) | [real] |
 | Pilar com seção a × b | superfície própria na cota da placa, com N ÷ (a·b) (`surfload`), como no app de sapatas | [real], junto com a distribuída |
 | Conferência das cargas | antes de calcular, soma as cargas ativas na fase Carga e para se não fechar com o caso | [real] |
 | Pilar sem seção | carga pontual (`pointload`, Fz); **os picos de momento e cortante não servem para dimensionar** | [real] |
-| Escavação (opcional) | `extrude` do terreno até a base e `deactivate` do solo do volume | [tutorial] |
-| Interface (opcional) | `neginterface` sob a placa | [não testado] |
+| Escavação (opcional) | `extrude` do terreno até a base e `deactivate` do solo do volume | [real] |
+| Interface (opcional) | `neginterface` sob a placa | [real]; **a pressão lida não serve como contato** (veja abaixo) |
 | Malha | preset geral e `CoarsenessFactor` nas faces do radier, conferido por leitura (`nomes.refino` em `modelo_info.json`) | [real]; também nas áreas dos pilares |
-| Fases | Initial (K0), Escavação (se houver), **Radier** (placa e peso), **Carga** (zera os deslocamentos) | [real], sem a escavação |
+| Fases | Initial (K0), Escavação (se houver), **Radier** (placa e peso), **Carga** (zera os deslocamentos) | [real] |
 | Resultados | curva carga × recalque no centro, vértices e pilares; mapa de recalque, M11, M22, M12, Q13 e Q23 nos nós | [real] |
 
 [tutorial] = PLAXIS 3D Tutorial 1, *Foundation in overconsolidated clay*, log de comandos do Caso C. [real] = rodou por
@@ -127,8 +127,8 @@ do PLAXIS. Confirmado no PLAXIS real com 0,25: `Polygon_1_1` passou de 0,5 para 
 **Refino sob os pilares** (`refino_pilares`) vale só nas áreas dos pilares com seção. Em branco, é automático: elemento de 1/3 do
 menor lado de cada pilar, com fator mínimo de 0,035. O PLAXIS pede ali um elemento de fator × (fator da malha geral) × diagonal do
 modelo; no exemplo, 3,82 m × fator. O resultado mostra os nós em cada seção e avisa quando são menos de 25, e a conferência avisa
-quando o elemento pedido passa da metade do lado. Os dois refinos vão de 0,03125, o menor fator que o PLAXIS aceita, a 1. Os fatores 0,05 e 0,035 informados à mão foram aceitos no PLAXIS real; o
-automático só passou em PLAXIS simulado, e no exemplo ele dá os mesmos 0,035.
+quando o elemento pedido passa da metade do lado. Os dois refinos vão de 0,03125, o menor fator que o PLAXIS aceita, a 1. O automático rodou no PLAXIS
+real e dá 0,035 nos exemplos, com 65 a 93 nós em cada seção.
 
 ## Cargas sobrepostas
 
@@ -141,17 +141,35 @@ A atribuição direta funcionou no PLAXIS real, e a soma fechou em 8.560 kN. Em 
 ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e não as da malha. O registro fica em
 `nomes.conferencia_cargas`, no `modelo_info.json`.
 
-## Próximas rodadas reais
+## Pressão de contato (interface)
 
-Solo fictício em todos; refino 0,25 no radier e automático nos pilares. Compare com a coluna 0,25 / 0,035 da tabela acima
-(recalque de 12,62 mm). [PLAXIS simulado]
+**Não use a pressão lida na interface como pressão de contato.** O app avisa. No PLAXIS real ela não fecha com o equilíbrio:
 
-| Arquivo em `exemplos/` | O que confere |
+| Caso | integral na interface (kN) | força que vai ao solo (kN) | falta |
+|---|---|---|---|
+| radier de 18 × 12 m, com solo em cima | 10.838 | 13.614 | 20 % |
+| radier estaqueado de 8 × 8 m, com solo em cima | 1.572 | 2.104 | 25 % |
+| radier estaqueado de 8 × 8 m, escavado | 724 | 1.212 | 40 % |
+
+A força ao solo é carga + peso aplicado + solo sobre o radier (17 kPa) − estacas; não desconta o atrito lateral do solo de cima.
+Nos casos com solo em cima, todos os nós da borda marcam 17,00 kPa, o valor inicial. O cortante da placa na borda, que devia ser zero,
+soma 2.521, 614 e 605 kN, perto do que falta. **Causa provável, ainda não confirmada:** na borda a interface não tem par de nós, e a
+força passa por ali direto da placa ao solo.
+
+O teste que confirma ou não essa causa está no ramo `feat/radier`.
+
+Para o total no solo, use o equilíbrio. Recalque e esforços não dependem dessa leitura.
+
+## Rodadas reais de 26/12/2026
+
+Solo fictício; refino 0,25 no radier e automático nos pilares (0,035, aceito). Todas calcularam até o fim, com a leitura completa.
+
+| Arquivo em `exemplos/` | Resultado |
 |---|---|
-| `radier_exemplo_escavacao_plaxis3d.json` | `nomes.escavados` com um pedaço de solo, sem furo fora do radier; carga de 8.560 kN; recalque parecido com 12,62 mm |
-| `radier_exemplo_interface_plaxis3d.json` | interface **embaixo** da placa; pressão de contato em todo o radier, positiva, com média da ordem de 60 kPa |
-| `radier_exemplo_contorno_L_plaxis3d.json` | placa em L com 156 m², sem nós no vazio; pilar P2 de 0,30 × 0,60 m girado 30°; carga de 5.660 kN |
-| `radier_exemplo_contorno_L_escavacao_2_camadas_plaxis3d.json` | escavação em L de 1,5 m, com dois pedaços de solo em `nomes.escavados` |
+| `radier_exemplo_escavacao_plaxis3d.json` | um pedaço de solo desativado; 8.560 kN; recalque máximo de 12,84 mm (12,62 sem escavar) |
+| `radier_exemplo_interface_plaxis3d.json` | 8.560 kN; 12,79 mm; interface criada e ativada, mas a pressão não fecha (acima) |
+| `radier_exemplo_contorno_L_plaxis3d.json` | 156 m², sem nós no vazio, pilar girado 30° no lugar; 5.660 kN; 10,66 mm |
+| `radier_exemplo_contorno_L_escavacao_2_camadas_plaxis3d.json` | dois pedaços desativados; 5.660 kN; 10,48 mm |
 
 ## Limitações
 
