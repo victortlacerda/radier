@@ -4,7 +4,7 @@ Monta, calcula e lê o resultado de **radiers sem estacas** no PLAXIS 3D 2024.2 
 **Rodou no PLAXIS real** (24.02.00.1144, 26/12/2026): o exemplo retangular, com refino 0,5 e 0,25, montou, calculou e foi
 lido até o fim.
 
-Pilares com seção também rodaram no PLAXIS real, nas versões be73dc0 e 83d7ba8. A versão fc06a43 perdia a carga dos pilares quando havia
+Pilares com seção também rodaram no PLAXIS real, nas versões be73dc0, 83d7ba8 e 2704999. A versão fc06a43 perdia a carga dos pilares quando havia
 também distribuída (entraram 2.160 dos 8.560 kN, sem aviso). Resultados com `INVALIDO.txt` na pasta vêm dela.
 
 ## Pastas
@@ -90,29 +90,29 @@ No exemplo com carga pontual, no PLAXIS real, passar o refino de 0,5 para 0,25 m
 com o inverso. Com o elemento pela metade, o momento sob 1400 kN sobe P·(1+ν)/(4π)·ln 2 ≈ 93 kNm/m (o modelo deu 115 e 125),
 e o cortante dobraria (o modelo deu 2,4 e 2,7 vezes). Refinar mais não resolve.
 
-Com a seção informada, a carga se distribui em a × b. Quatro malhas no PLAXIS real, com pilares de 0,40 × 0,40 m (refino no
-radier / refino sob os pilares; valores dos seis pilares juntos):
+Com a seção informada, a carga se distribui em a × b. Cinco malhas no PLAXIS real, com pilares de 0,40 × 0,40 m (refino no
+radier / refino sob os pilares; valores dos seis pilares juntos). A última usa malha geral *very fine* (fator 0,025); as outras, *medium*:
 
-| | 0,5 / 0,5 | 0,25 / 0,25 | 0,25 / 0,05 | 0,25 / 0,035 |
-|---|---|---|---|---|
-| nós na seção de cada pilar | 9 | 9 | 65 | 65 |
-| nós até 0,3 m do eixo | 54 | 54 | 458 | 480 |
-| recalque máximo (mm) | 12,40 | 12,56 | 12,57 | 12,62 |
-| M11 mínimo até 0,3 m (kNm/m) | −473 | −473 | −500 | −501 |
-| M22 mínimo até 0,3 m (kNm/m) | −361 | −363 | −391 | −392 |
-| maior cortante até 0,3 m (kN/m) | 770 | 755 | 944 | 941 |
-| M11 mínimo de 0,3 a 0,5 m | −382 | −394 | −424 | −433 |
-| M22 mínimo de 0,3 a 0,5 m | −263 | −278 | −318 | −315 |
-| maior cortante de 0,3 a 0,5 m | 499 | 568 | 703 | 711 |
+| | 0,5 / 0,5 | 0,25 / 0,25 | 0,25 / 0,05 | 0,25 / 0,035 | 0,5 / 0,03125 |
+|---|---|---|---|---|---|
+| nós na seção de cada pilar | 9 | 9 | 65 | 65 | 269 a 273 |
+| nós até 0,3 m do eixo | 54 | 54 | 458 | 480 | 2211 |
+| recalque máximo (mm) | 12,40 | 12,56 | 12,57 | 12,62 | 12,60 |
+| M11 mínimo até 0,3 m (kNm/m) | −473 | −473 | −500 | −501 | −501 |
+| M22 mínimo até 0,3 m (kNm/m) | −361 | −363 | −391 | −392 | −392 |
+| maior cortante até 0,3 m (kN/m) | 770 | 755 | 944 | 941 | 959 |
+| M11 mínimo de 0,3 a 0,5 m | −382 | −394 | −424 | −433 | −426 |
+| M22 mínimo de 0,3 a 0,5 m | −263 | −278 | −318 | −315 | −318 |
+| maior cortante de 0,3 a 0,5 m | 499 | 568 | 703 | 711 | 705 |
 
 - **A malha grossa subestima.** Com 9 nós (dois triângulos), M11 e M22 sob o pilar saíram 6 e 8 % menores em módulo, e o cortante
   na face, 20 % menor, do que com 65 nós.
-- **Dentro da seção são só dois níveis de malha**, 9 e 65 nós: 0,05 e 0,035 deram os mesmos 65. A concordância entre os dois não
-  prova convergência ali. Supondo erro proporcional ao tamanho do elemento (0,40 para 0,11 m) ou ao quadrado dele, ainda faltaria
-  de 0,5 a 3 % nos momentos e de 2 a 8 % no cortante. É estimativa, e uma terceira malha é que confirma.
-- **A convergência dentro da seção continua sem prova.** A tentativa com fator 0,02 não valeu: o PLAXIS recusou
-  ("CoarsenessFactor must be between 0.03125 and 8"), o app avisou e usou 0,25 ali, e a seção voltou a 9 nós. Para ir além é
-  preciso afinar a malha geral (veja *Próximas rodadas reais*).
+- **De 65 para cerca de 270 nós, quase nada muda**: 0,1 % nos momentos e 2 % no cortante, com o elemento de 0,11 para uns 0,05 m.
+  Neste exemplo, 65 nós na seção, que é o que o refino automático pede, já bastam. A malha do solo afinou junto (*very fine*), então
+  a comparação inclui os dois efeitos.
+- **Vale para este exemplo**: radier sobre solo, pilares de 0,40 × 0,40 m longe da borda, solo fictício. Em outra geometria, e sempre
+  que houver estacas, compare dois refinos dos pilares.
+- O PLAXIS não aceita fator abaixo de 0,03125 (recusou 0,02). Para ir além, só afinando a malha geral; esta rodada levou 332 s.
 - O recalque quase não depende disso.
 
 O cortante na face é da ordem de N ÷ perímetro da seção (875 kN/m para 1400 kN). A placa não representa a espessura do concreto
@@ -144,13 +144,8 @@ ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e
 
 ## Próximas rodadas reais
 
-1. `exemplos/radier_exemplo_pilar_040_malha_muito_fina_plaxis3d.json`: malha geral *very fine*, refino 0,5 no radier (elemento de
-   0,96 m, o mesmo das rodadas com 0,25) e 0,03125 sob os pilares (elemento pedido de 0,06 m, contra 0,13 m). **Critério: mais de
-   65 nós em cada seção**; se não passar, a rodada não serve. Aí compare M11, M22 e cortante com a coluna 0,25 / 0,035 acima. A
-   malha do solo também fica mais fina, então parte da diferença pode vir dela, e o cálculo deve demorar bem mais que o minuto
-   das outras. [não testado]
-2. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
-3. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
+1. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
+2. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
 
 ## Limitações
 
