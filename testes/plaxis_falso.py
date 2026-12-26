@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Completa o plxscripting falso de estacas/ com o que o radier usa. Aceita as grafias esperadas e inventa os números do
+"""Completa o plxscripting falso de estaca/ com o que o radier usa. Aceita as grafias esperadas e inventa os números do
 Output: testa o fluxo e as contas, não o PLAXIS."""
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from radier3d import ESTACAS  # noqa: E402
 
-sys.path.insert(0, str(ESTACAS / "testes" / "fakes"))
+sys.path.insert(0, str(ESTACAS / "testes_plaxis3d" / "fakes"))
 import plxscripting.easy as F  # noqa: E402
 
 

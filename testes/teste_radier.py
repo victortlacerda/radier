@@ -16,7 +16,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(RAIZ), str(RAIZ / "testes")]
 import plaxis_falso  # noqa: E402
 from radier3d import contas as C, modelo as M, servidor as R  # noqa: E402
-from estacas3d import servidor as S  # noqa: E402
+from estaca.plaxis3d import servidor as S  # noqa: E402
 
 falhas = []
 
@@ -188,6 +188,32 @@ else:
         erros = []
         pg.on("pageerror", lambda x: erros.append(str(x)))
         pg.goto(U)
+        # só radier na locação: nenhuma opção de sapata ou estaca à vista, e arquivo com elas abre com aviso
+        def oferece():
+            """Textos e opções visíveis que falam de sapata ou estaca, em todas as abas."""
+            achados = []
+            for i in range(pg.locator("#tabs button").count()):
+                if pg.locator("#tabs button").nth(i).is_visible():
+                    pg.locator("#tabs button").nth(i).click()
+                    achados += [t for t in pg.inner_text("body").splitlines() if "sapata" in t.lower() or "estaca" in t.lower()]
+            return achados
+        checar(pg.locator("#p-rad").is_visible(), "abre na aba Radier")
+        pg.click("#tabs button[data-t=solo]"); pg.click("#camEx")
+        checar(not oferece(), f"tela sem sapatas nem estacas {oferece()}")
+        checar(not pg.locator("#tablewrap").is_visible() and not pg.locator("#cam0_qs").count(), "sem tabela de elementos e sem q_s no solo")
+        pg.evaluate("document.activeElement.blur()")
+        for tecla in "se":
+            pg.keyboard.press(tecla); pg.mouse.click(900, 400)
+        checar(pg.evaluate("__app.S.elementos.length") == 0, "teclas S e E não criam nada")
+        misto = json.loads(json.dumps(BASE))
+        misto["sapatas"] = [{"nome": "S1", "x": 0, "y": 0, "L": 2, "W": 2, "d": .5, "cz": -1}]
+        misto["estacas"] = [{"nome": f"E{i}", "x": i, "y": 0, "D": .4, "comprimento": 12, "z_topo": -1} for i in (1, 2)]
+        pg.evaluate("c => __app.carregarContrato(c)", misto)
+        c = pg.evaluate("__app.contrato()"); av = pg.evaluate("document.getElementById('warns').textContent")
+        checar(not c["sapatas"] and not c["estacas"] and len(c["radiers"]) == 1, "arquivo misto: entra só o radier")
+        checar("1 sapata" in av and "2 estaca" in av, f"arquivo misto: o aviso diz o que ficou de fora ({av})")
+        pg.evaluate("localStorage.clear(); __app.S.radiers = []; __app.S.elementos = []"); pg.goto("about:blank"); pg.goto(U)
+        pg.evaluate("localStorage.clear()"); pg.reload()
         # retângulo pela aba
         pg.click("#tabs button[data-t=rad]")
         pg.fill("#rrX", "109"); pg.fill("#rrY", "206"); pg.click("#rrGo")

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""App local do radier: o mesmo servidor de estacas3d (só 127.0.0.1, chave por abertura, senha só na memória), com as
+"""App local do radier: o mesmo servidor de estaca.plaxis3d (só 127.0.0.1, chave por abertura, senha só na memória), com as
 contas, o modelo e a leitura de resultados do radier. Porta própria, para os dois apps poderem ficar abertos."""
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ import traceback
 import urllib.request
 import webbrowser
 
-from estacas3d import api
-from estacas3d import servidor as S
+from estaca.plaxis3d import api
+from estaca.plaxis3d import servidor as S
 
 from . import RAIZ, achar_paginas, contas
 from .extrair import ExtratorRadier
@@ -21,6 +21,7 @@ from .modelo import rodar
 
 PORTA = 8790
 APP = "radier-plaxis3d"
+MODELADOR = "radier"     # a página mostra só o que este modelador calcula; o radier estaqueado troca este valor
 
 
 def preparar(contrato):
@@ -92,7 +93,15 @@ class Trabalho(S.Trabalho):
             self.etapa = "Concluído" if res["ok"] else "Erro"
 
 
+def arquivo_senha():
+    """windows/senha_plaxis3d.txt da pasta deste programa (S.RAIZ), se existir."""
+    p = S.RAIZ / "windows" / "senha_plaxis3d.txt"
+    return (p.read_text(encoding="utf-8").strip() or None) if p.is_file() else None
+
+
 def criar_handler(trabalho, chave, porta):
+    if S.PAGINA is None:
+        raise SystemExit("Não achei locacao-fundacoes/index.html com a aba Radier nesta pasta nem ao lado dela.")
     base = _handler_comum(trabalho, chave, porta)
 
     class H(base):
@@ -103,7 +112,7 @@ def criar_handler(trabalho, chave, porta):
 
         def _enviar(self, dados, tipo, codigo=200):
             if tipo.startswith("text/html"):       # diz à página qual modelador está atrás dela
-                dados = dados.replace(b"<head>", b'<head>\n<script>window.__MODELADOR__ = "radier";</script>', 1)
+                dados = dados.replace(b"<head>", f'<head>\n<script>window.__MODELADOR__ = "{MODELADOR}";</script>'.encode(), 1)
             return super()._enviar(dados, tipo, codigo)
 
         def _comando(self, rota, d):
@@ -117,8 +126,8 @@ def criar_handler(trabalho, chave, porta):
 # O servidor comum lê estes nomes do próprio módulo; neste processo eles passam a ser os do radier.
 _handler_comum = S.criar_handler
 S.RAIZ, S.RESULTADOS = RAIZ, RAIZ / "resultados"
-S.PAGINAS = achar_paginas()
-S.preparar, S.Trabalho, S.criar_handler = preparar, Trabalho, criar_handler
+S.PAGINA = next(iter(achar_paginas()), None)
+S.preparar, S.Trabalho, S.criar_handler, S.arquivo_senha = preparar, Trabalho, criar_handler, arquivo_senha
 
 
 def servir(porta=PORTA, abrir=True, plaxis_python=None):

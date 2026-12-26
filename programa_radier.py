@@ -14,7 +14,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 from radier3d import contas, servidor  # noqa: E402
-from estacas3d import api, entrada as E, servidor as S  # noqa: E402
+from estaca.plaxis3d import api, entrada as E, servidor as S  # noqa: E402
 
 
 def senha_do_radier(arg):

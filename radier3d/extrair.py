@@ -15,8 +15,8 @@ import json
 import math
 import os
 
-from estacas3d.api import opcional, tentar, valor
-from estacas3d.extrair import Extrator, _n, _vals, mstage
+from estaca.plaxis3d.api import opcional, tentar, valor
+from estaca.plaxis3d.extrair import Extrator, _n, _vals, mstage
 
 from .contas import distancia_borda
 

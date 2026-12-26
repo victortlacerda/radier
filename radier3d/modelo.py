@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Monta e calcula o radier no PLAXIS 3D, sobre a classe comum de estacas3d (projeto, solo, log e cálculo).
+"""Monta e calcula o radier no PLAXIS 3D, sobre a classe comum de estaca.plaxis3d (projeto, solo, log e cálculo).
 
 Origem de cada comando:
   [validado]    = já rodou no PLAXIS 3D 2024.2 pelos scripts de sapata/ (surface, plate, surfload, mesh, K0, fases);
@@ -18,8 +18,8 @@ import os
 import re
 import time
 
-from estacas3d.api import ErroPlaxis, achar, ativar, definir, lista, nome_de, opcional, tentar, valor
-from estacas3d.modelo import EstacasPlaxis3D
+from estaca.plaxis3d.api import ErroPlaxis, achar, ativar, definir, lista, nome_de, opcional, tentar, valor
+from estaca.plaxis3d.modelo import EstacasPlaxis3D
 
 
 MAX_PONTOS = 40

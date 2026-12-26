@@ -20,9 +20,9 @@ import copy
 import json
 import math
 
-from estacas3d import contrato_locacao as CL
-from estacas3d import entrada as E
-from estacas3d.entrada import ErroEntrada, br
+from estaca.plaxis3d import contrato_locacao as CL
+from estaca.plaxis3d import entrada as E
+from estaca.plaxis3d.entrada import ErroEntrada, br
 
 PADRAO_RADIER = {"z": 0.0, "d": 0.6, "E": None, "fck_MPa": 25.0, "nu": 0.2, "gamma": 25.0, "q_kPa": 0.0, "pilares": [],
                  "interface": False, "escavar": False, "ligacao_estacas": "rigida"}
@@ -239,7 +239,7 @@ def derivar_radiers(radiers, camadas, nivel_agua, fator=1.0):
     peso_kN = gamma·d·área. O solo não tem furo no lugar do concreto: na parte enterrada, sem escavação, a placa entra com
     gamma menos o peso do solo que ocupa o mesmo volume (como o tutorial da Bentley faz com a estaca). peso_aplicado_kN é
     o que a placa leva no PLAXIS. carga_kN já tem o fator e não inclui o peso próprio.
-    camadas: saída de estacas3d.entrada.camadas_com_cotas()."""
+    camadas: saída de estaca.plaxis3d.entrada.camadas_com_cotas()."""
     out = []
     for r in radiers:
         P, A = r["contorno"], area(r["contorno"])

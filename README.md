@@ -5,12 +5,15 @@ Monta, calcula e lê o resultado de **radiers sem estacas** no PLAXIS 3D 2024.2 
 
 ## Pastas
 
-O código comum (solo, conexão, servidor local) é o `estacas3d`, e a página do app fica em `locacao-fundacoes/`. Nenhum dos
+O código comum (solo, conexão, servidor local) é o `estaca.plaxis3d`, e a página do app fica em `locacao-fundacoes/`. Nenhum dos
 dois é copiado para cá; deixe as pastas lado a lado:
 
-- no computador: `C:\Users\User\radier` ao lado de `C:\Users\User\estacas`;
-- pelo GitHub: `radier` ao lado de `estacas` (ou de `plaxis3d-automacao/estacas`) e de `plaxis3d-automacao`, que tem a
-  página. Enquanto nada foi validado, `radier` e a página do `plaxis3d-automacao` ficam no ramo `feat/radier`.
+- no computador: `C:\Users\User\radier` ao lado de `C:\Users\User\estaca`;
+- pelo GitHub: `radier` (ramo `feat/radier`) ao lado de `estaca` (ramo `feat/plaxis3d`) e de `plaxis3d-automacao` (ramo
+  `feat/radier`), que tem a página.
+
+A tela deste app só tem radier e pilares. Um arquivo com sapatas ou estacas abre sem elas, e as conferências dizem o que
+ficou de fora; o arquivo original não muda. Estacas têm programa próprio na pasta `estaca`.
 
 ## Como usar
 
@@ -27,7 +30,7 @@ Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) 
 
 | Parte | Como | Origem |
 |---|---|---|
-| Solo, contorno, NA, K0 | classe comum de `estacas3d` | [validado] com 1 camada em Mohr-Coulomb |
+| Solo, contorno, NA, K0 | classe comum de `estaca.plaxis3d` | [validado] com 1 camada em Mohr-Coulomb |
 | Radier | uma placa elástica isotrópica por contorno, na cota da **base** (contato com o solo) | [validado] em sapata retangular; polígono qualquer [não testado] |
 | Módulo | informado, ou Ecs da NBR 6118:2014, 8.2.8, pelo fck | cálculo |
 | Peso próprio | γ·d. Na parte enterrada sem escavação, desconta o solo no lugar do concreto | cálculo |
