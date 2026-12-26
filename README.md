@@ -13,8 +13,7 @@ O código comum (solo, conexão, servidor local) é o `estaca.plaxis3d`, e a pá
 dois é copiado para cá; deixe as pastas lado a lado:
 
 - no computador: `C:\Users\User\radier` ao lado de `C:\Users\User\estaca`;
-- pelo GitHub: `radier` (ramo `main`) ao lado de `estaca` (ramo `feat/plaxis3d`) e de `plaxis3d-automacao` (ramo
-  `feat/radier`), que tem a página.
+- pelo GitHub: `radier` ao lado de `estaca` e de `plaxis3d-automacao`, que tem a página (os três no ramo `main`).
 
 A tela deste app só tem radier e pilares. Um arquivo com sapatas ou estacas abre sem elas, e as conferências dizem o que
 ficou de fora; o arquivo original não muda. Estacas têm programa próprio na pasta `estaca`.
