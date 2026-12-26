@@ -156,16 +156,17 @@ Nos casos com solo em cima, todos os nós da borda marcam 17,00 kPa, o valor ini
 soma 2.521, 614 e 605 kN, perto do que falta. O deslocamento relativo ali é zero nas duas fases: **a borda não trabalha como
 interface**, e parte da força passa por ela direto da placa ao solo.
 
-Levar a interface 1 m além do contorno não resolveu (teste no PLAXIS real, com escavação; código no commit c24f3fb, retirado depois):
+**Causa confirmada** no PLAXIS real, com a interface levada 1 m além do contorno, em modelo escavado (código no commit c24f3fb, retirado
+depois). A conta só fecha com a força que chega aos nós da borda pelos elementos de fora:
 
-| Caso com folga de 1 m | integral exata nos elementos sob o radier (kN) | força que vai ao solo (kN) | falta |
-|---|---|---|---|
-| radier de 18 × 12 m | 11.652 | 12.880 | 9,5 % |
-| radier estaqueado de 8 × 8 m | 948 | 1.168 | 19 % |
+| Caso com folga de 1 m | elementos sob o radier (kN) | nós da borda, pelos elementos de fora (kN) | soma (kN) | força que vai ao solo (kN) | diferença |
+|---|---|---|---|---|---|
+| radier de 18 × 12 m | 11.652 | 1.156 | 12.808 | 12.880 | −0,6 % |
+| radier estaqueado de 8 × 8 m | 948 | 227 | 1.175 | 1.168 | +0,6 % |
 
-A falta diminui, mas não some. Na faixa de fora, a interface recebe 914 kN (radier) e 138 kN (estaqueado) além do peso do solo que está
-sobre ela, o que indica que a placa, presa ao solo ao lado, ainda descarrega por ali. O recalque do radier subiu 2,6 % (13,18 contra 12,84 mm
-sem interface). Por isso a folga não entrou no programa, e o aviso continua. Integrar pela média dos nós engana: dava 5,6 e 4 % de falta.
+A folga não entrou no programa: mesmo com ela, a soma sob o radier sai 10 a 19 % menor que o contato total, e recalque e divisão da carga
+mudam pouco (13,18 contra 12,84 mm sem interface, no radier). O aviso continua. As somas são por elemento; pela média dos nós, a
+falta parecia de 5,6 e 4 %.
 
 Para o total no solo, use o equilíbrio. Recalque e esforços não dependem dessa leitura.
 
