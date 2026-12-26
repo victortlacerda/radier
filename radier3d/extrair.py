@@ -93,16 +93,15 @@ class ExtratorRadier(Extrator):
                 for k, nos in por.items()}
 
     def contato_pontos(self):
-        """Interface com folga (teste): tensão normal nos pontos de tensão dentro do contorno, com a área do elemento, para
-        integrar a força sem misturar, na borda, os elementos de dentro e de fora."""
-        ler = lambda *nomes: self._resultado("Interface", *nomes, onde="stresspoint")  # noqa: E731
-        col = {k: ler(k) for k in "XYZ"}
-        for k, nomes in (("s_ef", ("InterfaceEffectiveNormalStress",)), ("s_tot", ("InterfaceTotalNormalStress",)), ("area", ("Area",))):
-            col[k] = opcional(self.log, f"pontos da interface: {k}", lambda: ler(*nomes))
-        n = len(col["X"])
-        return [dict({"radier": r["nome"]}, **{k: (v[i] if v and len(v) == n else None) for k, v in col.items()})
-                for r in self.info["radiers"] if r["interface"] for i in range(n)
-                if abs(col["Z"][i] - r["z"]) < 1e-3 and distancia_borda(col["X"][i], col["Y"][i], r["contorno"]) > 0]
+        """Interface com folga (teste): tensão normal sem média, nos nós e nos pontos de tensão, na ordem do PLAXIS. No real vêm
+        6 por elemento, o que permite integrar só os elementos de dentro do contorno, sem misturar com os de fora na borda."""
+        out = []
+        for onde in ("node", "stresspoint"):
+            def ler(onde=onde):
+                X, Y, Z, s = (self._resultado("Interface", k, onde=onde) for k in ("X", "Y", "Z", "InterfaceEffectiveNormalStress"))
+                return [{"onde": onde, "i": i, "X": x, "Y": y, "Z": z, "s": t} for i, (x, y, z, t) in enumerate(zip(X, Y, Z, s))]
+            out += opcional(self.log, f"interface sem média: {onde}", ler) or []
+        return out
 
     # ------------------------------------------------------------------ tudo
     def faltas_radier(self, curva, placas, contato, ms):
@@ -151,8 +150,8 @@ class ExtratorRadier(Extrator):
         os.makedirs(pasta, exist_ok=True)
         arqs = gravar(pasta, self.info, self.dados)
         if pontos:
-            arqs["contato_pontos"] = _csv(pasta, "radier_contato_pontos.csv", ["radier", "x_m", "y_m", "tensao_efetiva_kPa", "tensao_total_kPa", "area_elemento_m2"],
-                                          [[p["radier"], _n(p["X"], 4), _n(p["Y"], 4), _n(p["s_ef"], 3), _n(p["s_tot"], 3), _n(p["area"], 5)] for p in pontos])
+            arqs["contato_pontos"] = _csv(pasta, "radier_contato_pontos.csv", ["onde", "indice", "x_m", "y_m", "z_m", "tensao_efetiva_kPa"],
+                                          [[p["onde"], p["i"]] + [_n(p[k], 4) for k in ("X", "Y", "Z", "s")] for p in pontos])
         with open(os.path.join(pasta, "extracao_log.json"), "w", encoding="utf-8") as fh:
             json.dump(self.log, fh, ensure_ascii=False, indent=1)
         return arqs

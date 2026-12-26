@@ -157,7 +157,8 @@ soma 2.521, 614 e 605 kN, perto do que falta. **Causa provável, ainda não conf
 força passa por ali direto da placa ao solo.
 
 O teste é `folga_interface` (m, no JSON; sem campo na tela): a interface sai do contorno, em superfície própria, e a borda da placa
-ganha par de nós. Ele também grava `radier_contato_pontos.csv`, com os pontos de tensão dentro do contorno. [não testado]
+ganha par de nós. Ele também grava `radier_contato_pontos.csv`, com a tensão
+em cada nó e ponto de tensão, sem média entre elementos, para integrar só os elementos de dentro do contorno. [não testado]
 
 Para o total no solo, use o equilíbrio. Recalque e esforços não dependem dessa leitura.
 
@@ -173,7 +174,7 @@ Solo fictício; refino 0,25 no radier e automático nos pilares (0,035, aceito).
 | `radier_exemplo_contorno_L_escavacao_2_camadas_plaxis3d.json` | dois pedaços desativados; 5.660 kN; 10,48 mm |
 
 Falta: `radier_exemplo_interface_folga_escavado_plaxis3d.json`. Sem solo em cima, a força no solo é 8.560 + 4.320 = **12.880 kN**.
-A integral dos pontos de tensão deve dar isso; se der, a causa está confirmada.
+A integral dos elementos de dentro do contorno deve dar isso; se der, a causa está confirmada.
 
 ## Limitações
 
