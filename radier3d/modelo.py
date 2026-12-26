@@ -278,6 +278,80 @@ class RadierPlaxis3D(EstacasPlaxis3D):
                 tentar(self.log, f"activate interface {nome} [não testado]",
                        lambda o=o: self.g_i.activate(o["interface"], fase), ativar_interface)
 
+    def conferir_cargas(self, der, fase):
+        """Acerta os pedaços em que cargas se sobrepõem e soma o que está ativo na fase. Se não fechar, levanta ErroPlaxis
+        antes do cálculo.
+
+        Visto no PLAXIS 3D 24.02: onde a área do pilar cruza a carga distribuída, as duas viram um objeto só,
+        SurfaceLoad_1_SurfaceLoad_2_1, com o sigz da primeira; o valor do pilar se perde. Aqui cada pedaço recebe, na fase, a
+        soma das cargas que lhe dão o nome."""
+        g, por = self.g_i, {c["objeto"]: c for c in self.nomes["cargas"]}
+        self.etapa("Conferindo as cargas ativas")
+
+        def ler(obj, prop):
+            return float(valor(getattr(obj, prop)[fase]))
+
+        def ativa(obj):
+            return str(valor(obj.Active[fase])).strip().lower() in ("true", "1")
+
+        def pedacos(colecao, prefixo):
+            """[(nome, objeto, cargas que lhe dão o nome)] dos pedaços ativos."""
+            out = []
+            for o in getattr(g, colecao):
+                if ativa(o):
+                    nome = nome_de(o)
+                    donos = [f"{prefixo}_{k}" for k in dict.fromkeys(re.findall(rf"{prefixo}_(\d+)(?=_|$)", nome))]
+                    if not donos or any(d not in por for d in donos):
+                        raise ErroPlaxis(f"carga ativa que o programa não reconhece: {nome}")
+                    out.append((nome, o, [por[d] for d in donos]))
+            return out
+
+        def conferir():
+            sup = [c for c in por.values() if c["tipo"] == "distribuida" or c.get("cantos")]
+            pontuais = [c for c in por.values() if c not in sup]
+            ativos, regioes = [], {}
+            for nome, o, donos in pedacos("SurfaceLoads", "SurfaceLoad") if sup else []:
+                q, antes = -sum(c["q"] for c in donos), ler(o, "sigz")
+                if len(donos) > 1:
+                    o.sigz[fase] = q
+                depois = ler(o, "sigz")
+                if abs(depois - q) > 1e-6 * abs(q):
+                    raise ErroPlaxis(f"{nome}: sigz = {depois:g} kPa na fase, e devia ser {q:g}")
+                ativos.append({"objeto": nome, "antes": antes, "depois": depois})
+                regioes[frozenset(c["objeto"] for c in donos)] = -depois
+            # região de cada carga: a do pilar é a × b; a da distribuída é o contorno menos as áreas dos pilares
+            areas = {}
+            for r in der["radiers"]:
+                dist = [c["objeto"] for c in sup if c["radier"] == r["nome"] and c["tipo"] == "distribuida"]
+                resto = r["area"]
+                for c in sup:
+                    if c["radier"] == r["nome"] and c.get("cantos"):
+                        a = c["F"] / c["q"]
+                        areas[frozenset(dist + [c["objeto"]])], resto = a, resto - a
+                if dist and resto > 1e-6 * r["area"]:
+                    areas[frozenset(dist)] = resto
+            if set(regioes) != set(areas):
+                dif = ["+".join(sorted(k)) for k in set(regioes) ^ set(areas)]
+                raise ErroPlaxis(f"as cargas de superfície ativas não são as esperadas: {', '.join(sorted(dif))[:300]}")
+            soma, vistos = sum(q * areas[k] for k, q in regioes.items()), []
+            for nome, o, donos in pedacos("PointLoads", "PointLoad") if pontuais else []:
+                fz = ler(o, "Fz")
+                soma, vistos = soma - fz, vistos + donos
+                ativos.append({"objeto": nome, "antes": fz, "depois": fz})
+            if len(vistos) != len(pontuais):
+                raise ErroPlaxis(f"há {len(vistos)} carga(s) pontual(is) ativa(s), e deviam ser {len(pontuais)}")
+            return ativos, soma
+
+        total = sum(c["F"] for c in der["cargas"])
+        try:
+            ativos, soma = conferir()
+        except Exception as e:  # noqa: BLE001 - sem conferir as cargas não se calcula
+            raise ErroPlaxis(f"não calculei, porque a conferência das cargas falhou: {e}") from e
+        self.nomes["conferencia_cargas"] = {"esperado_kN": total, "ativo_kN": soma, "objetos": ativos}
+        if abs(soma - total) > 1e-3 * total:
+            raise ErroPlaxis(f"não calculei: as cargas ativas no PLAXIS somam {soma:.0f} kN, e o caso tem {total:.0f} kN")
+        self.log.append(f"cargas ativas: {soma:.1f} de {total:.1f} kN")
+
     # ------------------------------------------------------------------ montagem completa
     def construir(self, caso, der):
         g, log = self.g_i, self.log
@@ -313,6 +387,7 @@ class RadierPlaxis3D(EstacasPlaxis3D):
         f.Deform.ResetDisplacementsToZero = True
         for c in self.cargas:
             ativar(log, g, c, f, "carga")
+        self.conferir_cargas(der, f)
         n = int(caso["modelo"]["passos"])
         opcional(log, "passos mínimos", lambda: f.Deform.setproperties("UseDefaultIterationParams", False))
         opcional(log, f"MaxLoadFractionPerStep = 1/{n}", lambda: f.Deform.setproperties("MaxLoadFractionPerStep", 1.0 / n))

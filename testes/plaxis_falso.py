@@ -24,16 +24,44 @@ def donos(porta):
 api.donos_da_porta = donos
 
 
+class PorFase:
+    """Propriedade com um valor por fase: lê e grava como no plxscripting, obj.sigz[fase]."""
+    def __init__(self, padrao, ignora=False):
+        self.padrao, self.v, self.ignora = padrao, {}, ignora
+
+    def __getitem__(self, fase):
+        return self.v.get(str(fase), self.padrao)
+
+    def __setitem__(self, fase, x):
+        F.LOG.append(("set por fase", str(fase), x))
+        if not self.ignora:
+            self.v[str(fase)] = x
+
+
+FALHAS = set()       # "sigz" = gravar na fase não tem efeito; "some" e "ponto" = a carga não aparece
+
+
+def carga_na_fase(nome, prop, x):
+    o = F.Obj(nome)
+    o._p.update({prop: PorFase(x, "sigz" in FALHAS), "Active": PorFase(False)})
+    return o
+
+
 class Entrada(F.Input):
     def __init__(self):
         super().__init__()
         self.Interfaces = F.Colecao("Interfaces")
-        self.volumes, self.poligonos = [], []
+        self.volumes, self.poligonos, self.area_da_carga = [], [], []
 
     def surface(self, *pts):
         p = super().surface(*pts)
         self.poligonos.append((p, pts))
         return p
+
+    def surfload(self, sup):
+        c = super().surfload(sup)
+        self.area_da_carga.append((c, next(pts for p, pts in self.poligonos if p is sup)))
+        return c
 
     def extrude(self, sup, dx, dy, dz):
         self._cmd("extrude", sup, dx, dy, dz)
@@ -75,10 +103,38 @@ class Entrada(F.Input):
         for v in self.volumes:
             self.Soils += [F.Obj(f"Soil_1_{v}_1"), F.Obj(f"Soil_3_{v}_1")]
         self.Soils += [F.Obj("Soil_1_1"), F.Obj("Soil_20_1")]
+        # como no PLAXIS 3D 24.02: onde duas cargas se sobrepõem há um objeto só, com o nome das duas e o sigz da primeira
+        cheias, grupos = [], {}
+        self.SurfaceLoads, self.PointLoads, pontuais = F.Colecao("SurfaceLoads"), F.Colecao("PointLoads"), self.PointLoads
+        for c, pts in self.area_da_carga:
+            mae = next((m for m, q in cheias if q[0][2] == pts[0][2]
+                        and all(distancia_borda(x, y, [v[:2] for v in q]) > -1e-6 for x, y, _ in pts)), None)
+            if mae is None:
+                cheias.append((c, pts))
+            if mae is not None and "some" in FALHAS:
+                grupos[str(c)] = F.Colecao(str(c))      # o activate passa, mas não há pedaço
+                continue
+            o = carga_na_fase(f"{c}_1" if mae is None else f"{mae}_{c}_1", "sigz", float((mae or c).sigz))
+            self.SurfaceLoads.append(o)
+            for k in {str(c), str(mae or c)}:
+                grupos.setdefault(k, F.Colecao(k)).append(o)
+        for i, c in enumerate(pontuais):
+            if i == 0 and "ponto" in FALHAS:
+                grupos[str(c)] = F.Colecao(str(c))
+                continue
+            o = carga_na_fase(f"{c}_1", "Fz", float(c.Fz))
+            self.PointLoads.append(o)
+            grupos.setdefault(str(c), F.Colecao(str(c))).append(o)
+        self.objs.update(grupos)
 
     def activate(self, obj, fase):
         if "activate" in F.RECUSAR and not str(obj).endswith("_x"):
             raise RuntimeError("recusado")
+        if "Load" in str(getattr(obj, "Name", obj)):
+            if isinstance(obj, F.Obj) and "Active" not in obj._p:
+                raise RuntimeError("objeto do modo Structures")      # no real só vale buscado de novo em g_i
+            for o in obj if isinstance(obj, list) else [obj]:
+                o.Active[fase] = True
         super().activate(obj, fase)
 
     def deactivate(self, obj, fase):

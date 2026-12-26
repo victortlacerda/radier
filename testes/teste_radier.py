@@ -77,7 +77,6 @@ for d, t in ((com(contorno=[[0, 0], [5, 5], [5, 0], [0, 7]]), "cruza"), (com(con
              (com(pilares=[{"nome": "P", "x": 5, "y": 5, "N_kN": 1, "a": .4}]), "os dois lados"), (com(pilares=[{"nome": "P", "x": .1, "y": 5, "N_kN": 1, "a": .4, "b": .4}]), "sai do contorno"),
              (com(pilares=[{"nome": "P", "x": 5, "y": 5, "N_kN": 1, "a": .4, "b": 0}]), "b precisa"),
              (com(pilares=[{"nome": n, "x": x, "y": 5, "N_kN": 1, "a": .4, "b": .4} for n, x in (("P", 5), ("Q", 5.3))]), "sobrepõem"),
-             (com(pilares=[{"nome": "P", "x": 5, "y": 5, "N_kN": 1, "a": .4, "b": .4}]), "cálculo bloqueado"),
              (com(d=0), "d precisa"), (com(q_kPa=0, pilares=[]), "sem carga"), (com(ligacao_estacas="x"), "ligacao"), (com(d="a"), "não é número"),
              (com(pilares=[{"nome": "P", "x": 40, "y": 0, "N_kN": 1}]), "fora do contorno"), (dict(BASE, radiers=[]), "não tem radier"),
              (dict(BASE, radiers=BASE["radiers"] * 2), "repetido"), ({k: v for k, v in BASE.items() if k != "solo"}, "falta o solo"),
@@ -117,17 +116,38 @@ checar(not any("não encontrada" in x for x in json.load(open(S.RESULTADOS / "a"
 for q in (1, .25):
     _, log, info = roda(dict(BASE, modelo_radier=dict(BASE["modelo_radier"], refino=q)), f"refino{q}")
     checar(info["nomes"]["refino"]["R1"] == [{"face": "Polygon_1_1", "antes": .5, "depois": q}], f"refino {q} substitui o 0,5 do PLAXIS")
-SEC = com(q_kPa=0, pilares=[dict(p, a=.6, b=.4) if i else dict(p, a=.4, b=.8, rot_graus=30) for i, p in enumerate(BASE["radiers"][0]["pilares"])])
+SEC = com(pilares=[dict(p, a=.6, b=.4) if i else dict(p, a=.4, b=.8, rot_graus=30) for i, p in enumerate(BASE["radiers"][0]["pilares"])])
+
+
+def por_fase(info):
+    return {o["objeto"]: o["depois"] for o in info["nomes"]["conferencia_cargas"]["objetos"]}
+
+
 r2, log, info = roda(SEC, "secao")
 cmds2 = [x[0] for x in log]
-checar(r2["ok"] and cmds2.count("pointload") == 0 and cmds2.count("surface") == 7 and cmds2.count("surfload") == 6 and cmds2.count("plate") == 1, f"pilar com seção: 6 áreas carregadas e nenhuma carga pontual ({r2['erro']})")
-s2 = {(x[1], x[2]): x[3] for x in log if x[0] == "set"}
-checar(perto(s2[("SurfaceLoad_1", "sigz")], -900 / .32, 1e-6) and perto(s2[("SurfaceLoad_2", "sigz")], -1400 / .24, 1e-6), "pressão na seção = N ÷ (a × b)")
+checar(r2["ok"] and cmds2.count("pointload") == 0 and cmds2.count("surface") == 7 and cmds2.count("surfload") == 7 and cmds2.count("plate") == 1, f"pilar com seção: 6 áreas carregadas e nenhuma carga pontual ({r2['erro']})")
+v = por_fase(info)
+checar(len(v) == 7 and v["SurfaceLoad_1_1"] == -10 and perto(v["SurfaceLoad_1_SurfaceLoad_2_1"], -10 - 900 / .32, 1e-6) and perto(v["SurfaceLoad_1_SurfaceLoad_3_1"], -10 - 1400 / .24, 1e-6), "cargas fundidas: cada pedaço leva distribuída + pilar")
+checar(perto(info["nomes"]["conferencia_cargas"]["ativo_kN"], 8560, 1e-3), "soma das cargas ativas = carga do caso")
 a1 = [x[1:] for x in log if x[0] == "surface"][1]
 checar(perto(C.area([p[:2] for p in a1]), .32, 1e-9) and all(p[2] == -1 for p in a1) and perto(math.degrees(math.atan2(a1[1][1] - a1[0][1], a1[1][0] - a1[0][0])), 30, 1e-6), "seção girada, na cota da base")
-checar(sum(x[0] == "activate" and "Load" in str(x[1]) for x in log) == 6, "ativa as 6 cargas")
+checar(sum(x[0] == "activate" and "Load" in str(x[1]) for x in log) == 7, "ativa as 7 cargas")
 checar(len(info["nomes"]["refino"]["R1"]) == 7 and not info["avisos"] and not [x for x in info["log_api"] if x.startswith("[ignorado]")], f"refino no radier e nas áreas dos pilares, sem aviso {info['avisos']}")
-checar(perto(r2["resumo"][0]["carga_kN"], 6400) and len(r2["placas"]["R1"]) >= 169, "carga total igual e nós das áreas no mapa")
+checar(perto(r2["resumo"][0]["carga_kN"], 8560) and len(r2["placas"]["R1"]) >= 169, "carga total igual e nós das áreas no mapa")
+mix = copy.deepcopy(SEC)
+for p in mix["radiers"][0]["pilares"][:2]:
+    del p["a"], p["b"]
+mix["radiers"].append({"nome": "R2", "contorno": [[30, 0], [36, 0], [36, 6], [30, 6]], "z": -1, "d": .5, "q_kPa": 20, "pilares": [{"nome": "P1", "x": 33, "y": 3, "N_kN": 500, "a": .5, "b": .5}]})
+mix["modelo_radier"]["fator_carga"] = 1.5
+r3, _, info = roda(mix, "mistura")
+checar(r3["ok"] and perto(info["nomes"]["conferencia_cargas"]["ativo_kN"], 1.5 * (8560 + 720 + 500), 1e-3) and any(k.startswith("PointLoad") for k in por_fase(info)), f"dois radiers, pilares com e sem seção, fator 1,5 ({r3['erro']})")
+r3, _, info = roda(com(q_kPa=0, pilares=SEC["radiers"][0]["pilares"]), "soseccao")
+checar(r3["ok"] and perto(info["nomes"]["conferencia_cargas"]["ativo_kN"], 6400, 1e-3), f"seção sem carga distribuída ({r3['erro']})")
+for falha in ("sigz", "some", "ponto"):
+    plaxis_falso.FALHAS.add(falha)
+    r3, log, _ = roda(BASE if falha == "ponto" else SEC, "falha_" + falha)
+    plaxis_falso.FALHAS.clear()
+    checar(not r3["ok"] and "não calculei" in (r3["erro"] or "") and "calculate" not in [x[0] for x in log] and not r3.get("curva"), f"carga que não entra ({falha}): para antes de calcular ({r3['erro']})")
 w = res["resumo"][0]
 checar(perto(w["recalque_max_mm"], 48, 1e-3) and perto(w["recalque_min_mm"], 30, 1e-3) and perto(w["recalque_medio_mm"], 39, .1) and perto(w["diferencial_mm"], 18, 1e-3), "recalques")
 checar(perto(w["kv_kN_m3"], 8560 / 216 / (w["recalque_medio_mm"] / 1000), 1e-6) and perto(w["distorcao"], .001, 2e-4), "kv e distorção")

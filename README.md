@@ -4,8 +4,9 @@ Monta, calcula e lê o resultado de **radiers sem estacas** no PLAXIS 3D 2024.2 
 **Rodou no PLAXIS real** (24.02.00.1144, 26/12/2026): o exemplo retangular, com refino 0,5 e 0,25, montou, calculou e foi
 lido até o fim.
 
-**Bloqueado:** pilar com seção junto com carga distribuída. No PLAXIS real a carga dos pilares se perdeu (entraram 2.160 dos
-8.560 kN). O programa se recusa a calcular essa combinação até a correção.
+**Pilar com seção, a conferir no PLAXIS real.** A primeira versão (fc06a43) perdia a carga dos pilares quando havia também
+distribuída: entraram 2.160 dos 8.560 kN, e o programa não avisou. Foi corrigida depois, só em PLAXIS simulado. Resultados
+com `INVALIDO.txt` na pasta vêm daquela versão.
 
 ## Pastas
 
@@ -43,7 +44,8 @@ Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) 
 | Módulo | informado, ou Ecs da NBR 6118:2014, 8.2.8, pelo fck | cálculo |
 | Peso próprio | γ·d. Na parte enterrada sem escavação, desconta o solo no lugar do concreto | cálculo |
 | Carga distribuída | na área toda (`surfload`) | [real] |
-| Pilar com seção a × b | superfície própria na cota da placa, com N ÷ (a·b) (`surfload`), como no app de sapatas | nas sapatas [real]; aqui, junto com a distribuída, [não testado] |
+| Pilar com seção a × b | superfície própria na cota da placa, com N ÷ (a·b) (`surfload`), como no app de sapatas | nas sapatas [real]; aqui, junto com a distribuída, corrigido e [não testado] |
+| Conferência das cargas | antes de calcular, soma as cargas ativas na fase Carga e para se não fechar com o caso | [não testado] |
 | Pilar sem seção | carga pontual (`pointload`, Fz); **os picos de momento e cortante não servem para dimensionar** | [real] |
 | Escavação (opcional) | `extrude` do terreno até a base e `deactivate` do solo do volume | [tutorial] |
 | Interface (opcional) | `neginterface` sob a placa | [não testado] |
@@ -96,10 +98,22 @@ radier e 3,82 m no resto. O campo **Refino** substitui esse valor: 1 deixa a fac
 PLAXIS e menos de 0,5 refina mais. Vale também nas áreas dos pilares com seção; os pilares em um ponto continuam com o 0,5
 do PLAXIS. Confirmado no PLAXIS real com 0,25: `Polygon_1_1` passou de 0,5 para 0,25.
 
+## Cargas sobrepostas
+
+Onde a área do pilar cruza a carga distribuída, o PLAXIS junta as duas em um objeto só, `SurfaceLoad_1_SurfaceLoad_2_1`, com o
+valor da primeira (visto no PLAXIS real). Por isso o programa grava em cada pedaço, na fase Carga, a soma das duas:
+`pedaço.sigz[fase] = −(distribuída + N ÷ (a·b))`, a forma documentada pela
+[Bentley](https://communities.bentley.com/products/geotechnical1/w/wiki/45439/access-to-staged-construction-settings-using-python).
+
+Em seguida relê `Active` e o valor de todas as cargas, soma e compara com a carga do caso. Se não fechar, ou se não conseguir
+ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e não as da malha. O registro fica em
+`nomes.conferencia_cargas`, no `modelo_info.json`.
+
 ## Próximas rodadas reais
 
 1. `exemplos/radier_exemplo_pilar_040_refino_050_plaxis3d.json` e depois `..._refino_025_plaxis3d.json`. São o exemplo comum
    com pilares de 0,40 × 0,40 m. Confira:
+   - `nomes.conferencia_cargas` com 8.560 kN ativos, e cada `SurfaceLoad_1_SurfaceLoad_N_1` com −5.635 ou −8.760 kPa;
    - nos dois, recalque máximo perto de 12,5 mm. Bem menor quer dizer que alguma carga não entrou;
    - entre os dois, M11 e M22 mudando bem menos que os 27 % e 40 % da carga pontual;
    - em `modelo_info.json`, `nomes.refino` com o radier e as áreas dos pilares, sem `[ignorado]`.
