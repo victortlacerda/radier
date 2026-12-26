@@ -4,9 +4,8 @@ Monta, calcula e lê o resultado de **radiers sem estacas** no PLAXIS 3D 2024.2 
 **Rodou no PLAXIS real** (24.02.00.1144, 26/12/2026): o exemplo retangular, com refino 0,5 e 0,25, montou, calculou e foi
 lido até o fim.
 
-**Pilar com seção, a conferir no PLAXIS real.** A primeira versão (fc06a43) perdia a carga dos pilares quando havia também
-distribuída: entraram 2.160 dos 8.560 kN, e o programa não avisou. Foi corrigida depois, só em PLAXIS simulado. Resultados
-com `INVALIDO.txt` na pasta vêm daquela versão.
+Pilares com seção também rodaram no PLAXIS real, na versão be73dc0. A versão fc06a43 perdia a carga dos pilares quando havia
+também distribuída (entraram 2.160 dos 8.560 kN, sem aviso). Resultados com `INVALIDO.txt` na pasta vêm dela.
 
 ## Pastas
 
@@ -44,12 +43,12 @@ Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) 
 | Módulo | informado, ou Ecs da NBR 6118:2014, 8.2.8, pelo fck | cálculo |
 | Peso próprio | γ·d. Na parte enterrada sem escavação, desconta o solo no lugar do concreto | cálculo |
 | Carga distribuída | na área toda (`surfload`) | [real] |
-| Pilar com seção a × b | superfície própria na cota da placa, com N ÷ (a·b) (`surfload`), como no app de sapatas | nas sapatas [real]; aqui, junto com a distribuída, corrigido e [não testado] |
-| Conferência das cargas | antes de calcular, soma as cargas ativas na fase Carga e para se não fechar com o caso | [não testado] |
+| Pilar com seção a × b | superfície própria na cota da placa, com N ÷ (a·b) (`surfload`), como no app de sapatas | [real], junto com a distribuída |
+| Conferência das cargas | antes de calcular, soma as cargas ativas na fase Carga e para se não fechar com o caso | [real] |
 | Pilar sem seção | carga pontual (`pointload`, Fz); **os picos de momento e cortante não servem para dimensionar** | [real] |
 | Escavação (opcional) | `extrude` do terreno até a base e `deactivate` do solo do volume | [tutorial] |
 | Interface (opcional) | `neginterface` sob a placa | [não testado] |
-| Malha | preset geral e `CoarsenessFactor` nas faces do radier, conferido por leitura (`nomes.refino` em `modelo_info.json`) | [real]; nas áreas dos pilares [não testado] |
+| Malha | preset geral e `CoarsenessFactor` nas faces do radier, conferido por leitura (`nomes.refino` em `modelo_info.json`) | [real]; também nas áreas dos pilares |
 | Fases | Initial (K0), Escavação (se houver), **Radier** (placa e peso), **Carga** (zera os deslocamentos) | [real], sem a escavação |
 | Resultados | curva carga × recalque no centro, vértices e pilares; mapa de recalque, M11, M22, M12, Q13 e Q23 nos nós | [real] |
 
@@ -87,8 +86,19 @@ No exemplo com carga pontual, no PLAXIS real, passar o refino de 0,5 para 0,25 m
 com o inverso. Com o elemento pela metade, o momento sob 1400 kN sobe P·(1+ν)/(4π)·ln 2 ≈ 93 kNm/m (o modelo deu 115 e 125),
 e o cortante dobraria (o modelo deu 2,4 e 2,7 vezes). Refinar mais não resolve.
 
-Com a seção informada, a carga se distribui em a × b e os picos passam a ter limite. O cortante na face do pilar continua alto,
-da ordem de N ÷ perímetro da seção. A placa não representa a espessura do concreto junto ao pilar, então leia o esforço na
+Com a seção informada (0,40 × 0,40 m), a carga se distribui em a × b e os momentos param de crescer, também no PLAXIS real:
+
+| | refino 0,5 | refino 0,25 |
+|---|---|---|
+| nós na placa | 559 | 1389 |
+| recalque máximo (mm) | 12,40 | 12,56 |
+| M11 mínimo (kNm/m) | −473,1 | −472,9 |
+| M22 mínimo (kNm/m) | −360,8 | −362,6 |
+| Q13 mín. a máx. (kN/m) | −770 a 687 | −755 a 744 |
+| Q23 mín. a máx. (kN/m) | −663 a 658 | −745 a 740 |
+
+**O cortante na face do pilar ainda depende um pouco da malha:** variou até uns 12 %. Compare dois refinos antes de usar. Ele também
+continua alto, da ordem de N ÷ perímetro da seção (875 kN/m para 1400 kN). A placa não representa a espessura do concreto junto ao pilar, então leia o esforço na
 seção de cálculo da norma, e não o máximo da tabela.
 
 ## Refino da malha
@@ -105,20 +115,14 @@ valor da primeira (visto no PLAXIS real). Por isso o programa grava em cada peda
 `pedaço.sigz[fase] = −(distribuída + N ÷ (a·b))`, a forma documentada pela
 [Bentley](https://communities.bentley.com/products/geotechnical1/w/wiki/45439/access-to-staged-construction-settings-using-python).
 
-Em seguida relê `Active` e o valor de todas as cargas, soma e compara com a carga do caso. Se não fechar, ou se não conseguir
+A atribuição direta funcionou no PLAXIS real, e a soma fechou em 8.560 kN. Em seguida o programa relê `Active` e o valor de todas as cargas, soma e compara com a carga do caso. Se não fechar, ou se não conseguir
 ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e não as da malha. O registro fica em
 `nomes.conferencia_cargas`, no `modelo_info.json`.
 
 ## Próximas rodadas reais
 
-1. `exemplos/radier_exemplo_pilar_040_refino_050_plaxis3d.json` e depois `..._refino_025_plaxis3d.json`. São o exemplo comum
-   com pilares de 0,40 × 0,40 m. Confira:
-   - `nomes.conferencia_cargas` com 8.560 kN ativos, e cada `SurfaceLoad_1_SurfaceLoad_N_1` com −5.635 ou −8.760 kPa;
-   - nos dois, recalque máximo perto de 12,5 mm. Bem menor quer dizer que alguma carga não entrou;
-   - entre os dois, M11 e M22 mudando bem menos que os 27 % e 40 % da carga pontual;
-   - em `modelo_info.json`, `nomes.refino` com o radier e as áreas dos pilares, sem `[ignorado]`.
-2. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
-3. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
+1. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
+2. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
 
 ## Limitações
 

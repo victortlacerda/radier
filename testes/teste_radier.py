@@ -356,7 +356,7 @@ else:
         pg.click("#tabs button[data-t=exp]"); pg.fill("#plxSenha", "x"); pg.click("#plxRodar")
         pg.wait_for_selector("#plxConfirma:visible"); pg.click("#plxSim"); pg.wait_for_selector("#gMapa", timeout=20000)
         checar("48,0" in pg.inner_text("#res .rol") and pg.locator("#gCurva svg path").count() > 2, "resultado na tela")
-        checar(pg.locator("#picoPontual").count() == 1, "aviso do pico junto dos momentos")
+        checar(pg.locator("#picoPontual").count() == 1 and pg.locator("#corteFace").count() == 0, "aviso do pico junto dos momentos")
         pg.hover("#gMapa svg"); checar("mm em x" in pg.inner_text("#gMapa .dica"), "dica do mapa")
         if os.environ.get("PRINT"):
             pg.screenshot(path=os.environ["PRINT"] + "_res.png", full_page=True)
@@ -368,6 +368,8 @@ else:
         checar(C.ler_radiers(pg.evaluate("__app.contrato().radiers")) == C.ler_radiers(SEC["radiers"]), "seção vai e volta igual ao arquivo")
         if os.environ.get("PRINT"):
             pg.reload(); pg.evaluate("c => __app.carregarContrato(c)", SEC); pg.click("#tabs button[data-t=rad]"); pg.keyboard.press("f"); pg.wait_for_timeout(300); pg.screenshot(path=os.environ["PRINT"] + "_secao.png")
+        pg.evaluate("r => mostrarRadier(r)", json.loads(json.dumps(S.limpo(r2), default=str)))
+        checar(pg.locator("#corteFace").count() == 1 and pg.locator("#picoPontual").count() == 0, "com seção: aviso do cortante na face")
         checar(not erros, f"sem erros de JavaScript {erros}")
         b.close()
 srv.shutdown()
