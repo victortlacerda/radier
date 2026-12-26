@@ -27,7 +27,7 @@ from estaca.plaxis3d.entrada import ErroEntrada, br
 
 PADRAO_RADIER = {"z": 0.0, "d": 0.6, "E": None, "fck_MPa": 25.0, "nu": 0.2, "gamma": 25.0, "q_kPa": 0.0, "pilares": [],
                  "interface": False, "escavar": False, "ligacao_estacas": "rigida"}
-PADRAO_MODELO = {"fator_carga": 1.0, "passos": 20, "malha": "medium", "refino": 0.5, "refino_pilares": None}   # None = igual a refino
+PADRAO_MODELO = {"fator_carga": 1.0, "passos": 20, "malha": "medium", "refino": 0.5, "refino_pilares": None}   # None = automático
 LIGACOES = ("rigida", "rotulada", "livre")
 
 
@@ -336,10 +336,22 @@ def derivados(caso):
             "fator_malha": E.PRESETS_MALHA[m["malha"]], "avisos": avisos(caso, dom, rs)}
 
 
-def elemento_global(caso, dom):
+REFINO_MIN = 0.035       # menor fator pedido no automático; aceito pelo PLAXIS real
+
+
+def elemento_pedido(fator_malha, dom):
     """Tamanho de elemento que o PLAXIS pede com fator 1 (m): fator da malha × diagonal do modelo. Dá os 3,82 m das rodadas reais."""
-    return E.PRESETS_MALHA[caso["modelo"]["malha"]] * math.sqrt(
-        (dom["xmax"] - dom["xmin"]) ** 2 + (dom["ymax"] - dom["ymin"]) ** 2 + dom["profundidade"] ** 2)
+    return fator_malha * math.sqrt((dom["xmax"] - dom["xmin"]) ** 2 + (dom["ymax"] - dom["ymin"]) ** 2 + dom["profundidade"] ** 2)
+
+
+def elemento_global(caso, dom):
+    return elemento_pedido(E.PRESETS_MALHA[caso["modelo"]["malha"]], dom)
+
+
+def refino_area(lado, elemento, refino, refino_pilares=None):
+    """Fator de malha na área de um pilar de menor lado `lado`: o informado ou, no automático, elemento de 1/3 do lado, como no
+    app de sapatas. elemento = tamanho pedido com fator 1."""
+    return round(refino_pilares or min(refino, max(REFINO_MIN, lado / 3 / elemento)), 4)
 
 
 def avisos(caso, dom, rs):
@@ -347,13 +359,13 @@ def avisos(caso, dom, rs):
     lados = [min(p["a"], p["b"]) for r in rs for p in r["pilares"] if "a" in p and p["N_kN"] > 0]
     if lados:
         m, le, lado = caso["modelo"], elemento_global(caso, dom), min(lados)
-        el = le * (m.get("refino_pilares") or m["refino"])
+        el = le * refino_area(lado, le, m["refino"], m.get("refino_pilares"))
         if el > 0.5 * lado * 1.001:
             f = max(0.035, math.floor(50 * lado / le) / 100)
             A.append(f"malha sob os pilares: o elemento pedido ali tem {br(el)} m, e o menor lado de pilar, {br(lado)} m. A malha da "
-                     "seção tende a ficar no mínimo (dois triângulos), e os picos sob o pilar não ficam conferidos. "
-                     f"Para ter mais nós, use refino dos pilares perto de {br(f, 3)}"
-                     + (" ou aumente a malha geral." if le * f > 0.5 * lado * 1.001 else "."))
+                     "seção fica grossa e subestima os momentos e o cortante sob o pilar. "
+                     + (f"Deixe o refino dos pilares em branco (automático) ou use perto de {br(f, 3)}." if le * f <= 0.5 * lado * 1.001
+                        else "Escolha uma malha geral mais fina."))
     for c in caso["camadas"]:
         if c.get("c") is not None and "c" in CL.MODELOS_SOLO[c.get("modelo") or "MC"]["campos"] and c["c"] < 0.1:
             A.append(f"camada {c['nome']}: c' = {br(c['c'])} kPa entra no PLAXIS como 0,1 kPa (estabilidade numérica).")
@@ -399,7 +411,9 @@ def resumo(caso, der):
     L = [f"Caso: {caso['id']}   ({len(der['radiers'])} radier(s))",
          f"Domínio ({d['fonte']}): x {br(d['xmin'])} a {br(d['xmax'])}, y {br(d['ymin'])} a {br(d['ymax'])}, profundidade "
          f"{br(d['profundidade'])} m;  NA em z = {br(caso['nivel_agua'])} m;  malha {m['malha']}, refino no radier {br(m['refino'])}"
-         + (f", nos pilares {br(m['refino_pilares'], 3)}" if m.get("refino_pilares") else ""),
+         + (f", nos pilares {br(m['refino_pilares'], 3)}" if m.get("refino_pilares") else
+            f", nos pilares {' e '.join(br(f, 3) for f in fs)} (automático)" if (fs := sorted({
+                refino_area(min(p["a"], p["b"]), elemento_global(caso, d), m["refino"]) for r in der["radiers"] for p in r["pilares"] if "a" in p})) else ""),
          "Camadas:"]
     for c in der["camadas"]:
         L += [f"  {c['nome'][:22]:<22} z {br(c['z_topo'])} a {br(c['z_base'])}  γ {br(c['gamma_unsat'], 1)}/{br(c['gamma_sat'], 1)}",

@@ -22,6 +22,7 @@ from estaca.plaxis3d.api import ErroPlaxis, achar, ativar, definir, lista, nome_
 from estaca.plaxis3d.modelo import EstacasPlaxis3D
 
 from .conexao import conectar
+from .contas import elemento_pedido, refino_area
 
 MAX_PONTOS = 40
 
@@ -196,14 +197,15 @@ class RadierPlaxis3D(EstacasPlaxis3D):
         return achados
 
     def refinar(self, der, refino, refino_pilares=None):
-        """CoarsenessFactor da superfície do radier (e das áreas dos pilares, se tiverem fator próprio), conferido por leitura (um setattr sem erro pode não valer).
+        """CoarsenessFactor da superfície do radier e das áreas dos pilares (sem fator informado, automático), conferido por leitura (um setattr sem erro pode não valer).
 
         Sem isto o PLAXIS já usa 0,5 nas faces com estrutura ou carga; por isso o fator é gravado sempre, também o 1."""
         self.nomes["refino"] = {}
         opcional(self.log, "faces no modo Mesh", lambda: self.nomes.update(faces_mesh=[nome_de(p) for p in self.g_i.Surfaces]))
         for r in der["radiers"]:
             nome, sem = self.nomes["radiers"][r["nome"]]["superficie"], []
-            areas = {c["alvo"]: c["area"] for c in self.nomes["cargas"] if c["radier"] == r["nome"] and c.get("area")}
+            areas = {c["alvo"]: (c["area"], refino_area(min(math.dist(c["cantos"][0], c["cantos"][1]), math.dist(c["cantos"][1], c["cantos"][2])),
+                                                        elemento_pedido(der["fator_malha"], der["dominio"]), refino, refino_pilares)) for c in self.nomes["cargas"] if c["radier"] == r["nome"] and c.get("area")}
 
             def gravar(p, fator):
                 antes = float(valor(p.CoarsenessFactor))
@@ -214,24 +216,24 @@ class RadierPlaxis3D(EstacasPlaxis3D):
                 return {"face": nome_de(p), "antes": antes, "depois": depois}
 
             def aplicar():
-                faces, dos_pilares = [], set()
+                faces, dos_pilares = [], {}
                 alvos = {nome_de(p): p for p in self._faces(nome)}
-                for pilar, area in areas.items():
+                for pilar, (area, fator) in areas.items():
                     pedacos = self._pedacos(area)
                     if not pedacos:
                         sem.append(pilar)
                     alvos.update({nome_de(p): p for p in pedacos})
-                    dos_pilares.update(nome_de(p) for p in pedacos)
+                    dos_pilares.update({nome_de(p): fator for p in pedacos})
                 recusadas = []
                 for n, p in alvos.items():
                     face = None
-                    if refino_pilares and n in dos_pilares:
-                        face = opcional(self.log, f"refino dos pilares em {n}", lambda p=p: gravar(p, refino_pilares))
+                    if n in dos_pilares:
+                        face = opcional(self.log, f"refino dos pilares em {n}", lambda p=p, f=dos_pilares[n]: gravar(p, f))
                         if face is None:
                             recusadas.append(n)
                     faces.append(face or gravar(p, refino))
                 if recusadas:
-                    self.avisos.append(f"radier {r['nome']}: o PLAXIS não aceitou o refino dos pilares ({refino_pilares:g}) em "
+                    self.avisos.append(f"radier {r['nome']}: o PLAXIS não aceitou o refino dos pilares em "
                                        f"{len(recusadas)} área(s); ali vale o refino do radier ({refino:g}).")
                 return faces
             faces = opcional(self.log, f"refino da malha em {r['nome']}", aplicar)

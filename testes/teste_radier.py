@@ -134,13 +134,19 @@ checar(perto(C.area([p[:2] for p in a1]), .32, 1e-9) and all(p[2] == -1 for p in
 checar(sum(x[0] == "activate" and "Load" in str(x[1]) for x in log) == 7, "ativa as 7 cargas")
 checar(len(info["nomes"]["refino"]["R1"]) == 7 and not info["avisos"] and not [x for x in info["log_api"] if x.startswith("[ignorado]")], f"refino no radier e nas áreas dos pilares, sem aviso {info['avisos']}")
 checar(perto(r2["resumo"][0]["carga_kN"], 8560) and len(r2["placas"]["R1"]) >= 169, "carga total igual e nós das áreas no mapa")
-checar(any("malha sob os pilares" in a and "0,05" in a for a in C.derivados(C.de_contrato(SEC)[0])["avisos"]), "aviso da malha mínima sob os pilares, com o refino sugerido")
+checar(any("malha sob os pilares" in a and "0,05" in a for a in C.derivados(C.de_contrato(dict(SEC, modelo_radier=dict(SEC["modelo_radier"], refino_pilares=.25)))[0])["avisos"]), "aviso da malha mínima sob os pilares, com o refino sugerido")
 checar(perto(C.elemento_global(C.de_contrato(BASE)[0], C.derivados(C.de_contrato(BASE)[0])["dominio"]), 3.82263, 1e-4), "tamanho de elemento igual ao do log do PLAXIS real")
 FINO = copy.deepcopy(SEC); FINO["modelo_radier"].update(refino=.25, refino_pilares=.05)
 r3, _, info = roda(FINO, "refino_pilares")
 ff = {f["face"]: f["depois"] for f in info["nomes"]["refino"]["R1"]}
 checar(r3["ok"] and ff.pop("Polygon_1_1") == .25 and len(ff) == 6 and set(ff.values()) == {.05}, f"refino próprio só nas áreas dos pilares {ff}")
-checar(not any("malha sob os pilares" in a for a in C.derivados(C.de_contrato(FINO)[0])["avisos"]), "com refino suficiente não avisa")
+checar(not any("malha sob os pilares" in a for d in (FINO, SEC) for a in C.derivados(C.de_contrato(d)[0])["avisos"]), "com refino suficiente ou automático não avisa")
+AUTO = copy.deepcopy(SEC); AUTO["radiers"][0]["pilares"][0].update(a=1.2, b=.9)
+_, _, info = roda(AUTO, "refino_auto")
+ff = {f["face"]: f["depois"] for f in info["nomes"]["refino"]["R1"]}
+checar(perto(ff["Polygon_1_2"], .3 / 3.82263, 1e-3) and ff["Polygon_1_3"] == .035 and ff["Polygon_1_1"] == .5, f"refino automático: 1/3 do menor lado de cada pilar, até 0,035 {ff}")
+grosso = C.de_contrato(dict(SEC, modelo_radier=dict(SEC["modelo_radier"], malha="very coarse")))[0]
+checar(any("malha geral mais fina" in a for a in C.derivados(grosso)["avisos"]), "malha geral grossa demais para o automático: avisa")
 checar(all(p["nos_secao"] >= 1 for p in r3["resumo"][0]["pilares"]) and "nos_secao" not in res["resumo"][0]["pilares"][0], "nós na seção de cada pilar")
 mix = copy.deepcopy(SEC)
 for p in mix["radiers"][0]["pilares"][:2]:

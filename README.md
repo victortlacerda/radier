@@ -4,7 +4,7 @@ Monta, calcula e lê o resultado de **radiers sem estacas** no PLAXIS 3D 2024.2 
 **Rodou no PLAXIS real** (24.02.00.1144, 26/12/2026): o exemplo retangular, com refino 0,5 e 0,25, montou, calculou e foi
 lido até o fim.
 
-Pilares com seção também rodaram no PLAXIS real, na versão be73dc0. A versão fc06a43 perdia a carga dos pilares quando havia
+Pilares com seção também rodaram no PLAXIS real, nas versões be73dc0 e 83d7ba8. A versão fc06a43 perdia a carga dos pilares quando havia
 também distribuída (entraram 2.160 dos 8.560 kN, sem aviso). Resultados com `INVALIDO.txt` na pasta vêm dela.
 
 ## Pastas
@@ -86,29 +86,30 @@ No exemplo com carga pontual, no PLAXIS real, passar o refino de 0,5 para 0,25 m
 com o inverso. Com o elemento pela metade, o momento sob 1400 kN sobe P·(1+ν)/(4π)·ln 2 ≈ 93 kNm/m (o modelo deu 115 e 125),
 e o cortante dobraria (o modelo deu 2,4 e 2,7 vezes). Refinar mais não resolve.
 
-Com a seção informada (0,40 × 0,40 m), a carga se distribui em a × b. No PLAXIS real:
+Com a seção informada, a carga se distribui em a × b. Quatro malhas no PLAXIS real, com pilares de 0,40 × 0,40 m (refino no
+radier / refino sob os pilares; valores dos seis pilares juntos):
 
-| | refino 0,5 | refino 0,25 |
-|---|---|---|
-| nós na placa | 559 | 1389 |
-| recalque máximo (mm) | 12,40 | 12,56 |
-| M11 mínimo (kNm/m) | −473,1 | −472,9 |
-| M22 mínimo (kNm/m) | −360,8 | −362,6 |
-| Q13 mín. a máx. (kN/m) | −770 a 687 | −755 a 744 |
-| Q23 mín. a máx. (kN/m) | −663 a 658 | −745 a 740 |
+| | 0,5 / 0,5 | 0,25 / 0,25 | 0,25 / 0,05 | 0,25 / 0,035 |
+|---|---|---|---|---|
+| nós na seção de cada pilar | 9 | 9 | 65 | 65 |
+| nós até 0,3 m do eixo | 54 | 54 | 458 | 480 |
+| recalque máximo (mm) | 12,40 | 12,56 | 12,57 | 12,62 |
+| M11 mínimo até 0,3 m (kNm/m) | −473 | −473 | −500 | −501 |
+| M22 mínimo até 0,3 m (kNm/m) | −361 | −363 | −391 | −392 |
+| maior cortante até 0,3 m (kN/m) | 770 | 755 | 944 | 941 |
+| M11 mínimo de 0,3 a 0,5 m | −382 | −394 | −424 | −433 |
+| M22 mínimo de 0,3 a 0,5 m | −263 | −278 | −318 | −315 |
+| maior cortante de 0,3 a 0,5 m | 499 | 568 | 703 | 711 |
 
-**Isto não prova convergência sob o pilar.** Nas duas rodadas cada seção ficou com os mesmos 9 nós, que são dois triângulos, a
-malha mínima: o elemento pedido (1,91 e 0,96 m) era maior que o lado do pilar. O momento mínimo quase não mudou porque a malha
-ali não mudou. O que mudou de malha foi em volta:
+- **A malha grossa subestima.** Com 9 nós (dois triângulos), M11 e M22 sob o pilar saíram 6 e 8 % menores em módulo, e o cortante
+  na face, 20 % menor, do que com 65 nós.
+- **Dentro da seção são só dois níveis de malha**, 9 e 65 nós: 0,05 e 0,035 deram os mesmos 65. A concordância entre os dois não
+  prova convergência ali. Supondo erro proporcional ao tamanho do elemento (0,40 para 0,11 m) ou ao quadrado dele, ainda faltaria
+  de 0,5 a 3 % nos momentos e de 2 a 8 % no cortante. É estimativa, e uma terceira malha é que confirma.
+- O recalque quase não depende disso.
 
-| distância ao eixo | nós (0,5 → 0,25) | M11 mínimo | M22 mínimo |
-|---|---|---|---|
-| até 0,3 m | 54 → 54 | sem teste | sem teste |
-| 0,3 a 0,5 m | 5 → 46 | −382 → −394 | −263 → −278 |
-| 0,5 a 1 m | 69 → 134 | −354 → −358 | −251 → −244 |
-
-Falta rodar com refino próprio sob os pilares. O cortante na face variou até uns 12 % e da ordem de N ÷ perímetro da seção (875 kN/m para 1400 kN). A placa não representa a espessura do concreto junto ao pilar, então leia o esforço na
-seção de cálculo da norma, e não o máximo da tabela.
+O cortante na face é da ordem de N ÷ perímetro da seção (875 kN/m para 1400 kN). A placa não representa a espessura do concreto
+junto ao pilar, então leia o esforço na seção de cálculo da norma, e não o máximo da tabela.
 
 ## Refino da malha
 
@@ -117,10 +118,11 @@ radier e 3,82 m no resto. O campo **Refino** substitui esse valor: 1 deixa a fac
 PLAXIS e menos de 0,5 refina mais. Vale também nas áreas dos pilares com seção; os pilares em um ponto continuam com o 0,5
 do PLAXIS. Confirmado no PLAXIS real com 0,25: `Polygon_1_1` passou de 0,5 para 0,25.
 
-**Refino sob os pilares** (`refino_pilares`, opcional) vale só nas áreas dos pilares com seção. O PLAXIS pede ali um elemento de
-fator × (fator da malha geral) × diagonal do modelo; no exemplo, 3,82 m × fator. Só aparecem mais nós quando isso fica bem
-menor que o lado do pilar: com 0,40 m, 0,1 ainda pede 0,38 m e não deve bastar; 0,05 pede 0,19 m. A conferência calcula e
-sugere um valor. O resultado mostra os nós em cada seção e avisa quando são 9 ou menos.
+**Refino sob os pilares** (`refino_pilares`) vale só nas áreas dos pilares com seção. Em branco, é automático: elemento de 1/3 do
+menor lado de cada pilar, com fator mínimo de 0,035. O PLAXIS pede ali um elemento de fator × (fator da malha geral) × diagonal do
+modelo; no exemplo, 3,82 m × fator. O resultado mostra os nós em cada seção e avisa quando são menos de 25, e a conferência avisa
+quando o elemento pedido passa da metade do lado. Os fatores 0,05 e 0,035 informados à mão foram aceitos no PLAXIS real; o
+automático só passou em PLAXIS simulado, e no exemplo ele dá os mesmos 0,035.
 
 ## Cargas sobrepostas
 
@@ -135,9 +137,9 @@ ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e
 
 ## Próximas rodadas reais
 
-1. `exemplos/radier_exemplo_pilar_040_refino_025_pilares_0050_plaxis3d.json` e depois `..._pilares_0035_plaxis3d.json`: refino
-   0,25 no radier e 0,05 ou 0,035 só sob os pilares. Os nós até 0,3 m do eixo têm de passar dos 54, e aumentar do primeiro
-   para o segundo. Só então compare M11, M22 e cortantes sob o pilar. [não testado]
+1. `exemplos/radier_exemplo_pilar_040_refino_025_pilares_0020_plaxis3d.json`: fator 0,02 sob os pilares, elemento pedido de
+   0,08 m. A seção tem de passar dos 65 nós; só então serve de terceira malha para M11, M22 e cortante. Não achei nos manuais o
+   menor fator aceito: se o PLAXIS recusar, o app avisa. [não testado]
 2. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
 3. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
 
