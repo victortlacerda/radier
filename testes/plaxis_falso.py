@@ -180,7 +180,7 @@ class Saida(F.Output):
             f._p["Steps"] = F.Valor([F.Obj(f"Step_{k}", Reached=F.Obj("Reached", SumMstage=F.Valor(k / 20 if i == 2 else 0.0)))
                                      for k in range(1, 21)])
         self.ResultTypes._p["Plate"] = F.Tipos("Plate", ["X", "Y", "Z", "Uz", "M11", "M22", "M12", "Q13", "Q23"])
-        self.ResultTypes._p["Interface"] = F.Tipos("Interface", ["X", "Y", "Z", "InterfaceEffectiveNormalStress"])
+        self.ResultTypes._p["Interface"] = F.Tipos("Interface", ["X", "Y", "Z", "InterfaceEffectiveNormalStress", "InterfaceTotalNormalStress", "Area"])
 
     def getresults(self, alvo, tipo, loc):
         grupo, nome = str(tipo).split(".")

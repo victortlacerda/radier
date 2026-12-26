@@ -44,14 +44,14 @@ class ExtratorRadier(Extrator):
         return linhas
 
     # ------------------------------------------------------------------ placa
-    def _resultado(self, grupo, *nomes):
+    def _resultado(self, grupo, *nomes, onde="node"):
         g_o = self.g_o
         rt = getattr(g_o.ResultTypes, grupo)
         tipo = tentar(self.log, f"ResultTypes.{grupo} {nomes}", *[lambda n=n: getattr(rt, n) for n in nomes])
         passo = list(self.fase.Steps.value)[-1]
         return _vals(tentar(self.log, f"getresults {grupo}.{nomes[0]}",
-                            lambda: g_o.getresults(self.fase, tipo, "node"),
-                            lambda: g_o.getresults(passo, tipo, "node")))
+                            lambda: g_o.getresults(self.fase, tipo, onde),
+                            lambda: g_o.getresults(passo, tipo, onde)))
 
     def _por_radier(self, grupo, campos):
         """{radier: [{x, y, campo...}]}. Nó repetido em elementos vizinhos vira um só, com a média dos valores."""
@@ -92,6 +92,18 @@ class ExtratorRadier(Extrator):
         return {k: [{"x": n["x"], "y": n["y"], "pressao_kPa": -n["s"]} for n in nos if n["s"] is not None]
                 for k, nos in por.items()}
 
+    def contato_pontos(self):
+        """Interface com folga (teste): tensão normal nos pontos de tensão dentro do contorno, com a área do elemento, para
+        integrar a força sem misturar, na borda, os elementos de dentro e de fora."""
+        ler = lambda *nomes: self._resultado("Interface", *nomes, onde="stresspoint")  # noqa: E731
+        col = {k: ler(k) for k in "XYZ"}
+        for k, nomes in (("s_ef", ("InterfaceEffectiveNormalStress",)), ("s_tot", ("InterfaceTotalNormalStress",)), ("area", ("Area",))):
+            col[k] = opcional(self.log, f"pontos da interface: {k}", lambda: ler(*nomes))
+        n = len(col["X"])
+        return [dict({"radier": r["nome"]}, **{k: (v[i] if v and len(v) == n else None) for k, v in col.items()})
+                for r in self.info["radiers"] if r["interface"] for i in range(n)
+                if abs(col["Z"][i] - r["z"]) < 1e-3 and distancia_borda(col["X"][i], col["Y"][i], r["contorno"]) > 0]
+
     # ------------------------------------------------------------------ tudo
     def faltas_radier(self, curva, placas, contato, ms):
         """O que devia ter vindo do Output e não veio: qualquer item torna o resultado incompleto."""
@@ -127,6 +139,9 @@ class ExtratorRadier(Extrator):
         contato = {}
         if any(r["interface"] for r in self.info["radiers"]):
             contato = self._ler_etapa("a pressão de contato", lambda: opcional(self.log, "contato", self.contato)) or {}
+        pontos = []
+        if any(r["interface"] and r.get("folga_interface") for r in self.info["radiers"]):
+            pontos = self._ler_etapa("os pontos da interface", lambda: opcional(self.log, "pontos da interface", self.contato_pontos)) or []
         ms = self._ler_etapa("a parcela final da carga", lambda: opcional(
             self.log, "SumMstage final", lambda: mstage(list(self.fase.Steps.value)[-1])))
         self.faltas = self.faltas_radier(curva, placas, contato, ms)
@@ -135,6 +150,9 @@ class ExtratorRadier(Extrator):
                                  for r in self.info["radiers"]]}
         os.makedirs(pasta, exist_ok=True)
         arqs = gravar(pasta, self.info, self.dados)
+        if pontos:
+            arqs["contato_pontos"] = _csv(pasta, "radier_contato_pontos.csv", ["radier", "x_m", "y_m", "tensao_efetiva_kPa", "tensao_total_kPa", "area_elemento_m2"],
+                                          [[p["radier"], _n(p["X"], 4), _n(p["Y"], 4), _n(p["s_ef"], 3), _n(p["s_tot"], 3), _n(p["area"], 5)] for p in pontos])
         with open(os.path.join(pasta, "extracao_log.json"), "w", encoding="utf-8") as fh:
             json.dump(self.log, fh, ensure_ascii=False, indent=1)
         return arqs

@@ -12,6 +12,7 @@ Definição de um radier (lista "radiers" do contrato; também em locacao-fundac
   pilares          [{"nome", "x", "y", "N_kN", "a", "b", "rot_graus"}], N positivo para baixo. a × b (m) é a seção, a em x e
                    b em y antes do giro. Com a e b a carga entra distribuída nessa área; sem eles, em um ponto
   interface        interface solo-placa sob o radier (padrão false)
+  folga_interface  quanto a interface passa do contorno, em m (padrão 0; em teste, sem campo na tela)
   escavar          remove o solo acima da base (padrão false: o solo acima fica)
   ligacao_estacas  "rigida", "rotulada" ou "livre"; só o radier estaqueado usa
 """
@@ -26,7 +27,7 @@ from estaca.plaxis3d import entrada as E
 from estaca.plaxis3d.entrada import ErroEntrada, br
 
 PADRAO_RADIER = {"z": 0.0, "d": 0.6, "E": None, "fck_MPa": 25.0, "nu": 0.2, "gamma": 25.0, "q_kPa": 0.0, "pilares": [],
-                 "interface": False, "escavar": False, "ligacao_estacas": "rigida"}
+                 "interface": False, "folga_interface": 0.0, "escavar": False, "ligacao_estacas": "rigida"}
 PADRAO_MODELO = {"fator_carga": 1.0, "passos": 20, "malha": "medium", "refino": 0.5, "refino_pilares": None}   # None = automático
 AVISO_CONTATO = ("não use a pressão lida na interface como pressão de contato. Nos testes no PLAXIS real, faltou nela de 20 a 40 % da "
                  "força que vai ao solo, e os valores na borda não representam o contato.")
@@ -122,6 +123,20 @@ def sobrepostos(P, Q):
         or distancia_borda(*P[0], Q) > 0 or distancia_borda(*Q[0], P) > 0
 
 
+def alargado(P, f):
+    """Contorno anti-horário deslocado f para fora, com os cantos no encontro dos lados."""
+    if f <= 0:
+        return [list(p) for p in P]
+    out = []
+    for i, (x, y) in enumerate(P):
+        (xa, ya), (xb, yb) = P[i - 1], P[(i + 1) % len(P)]
+        la, lb = math.dist((xa, ya), (x, y)), math.dist((x, y), (xb, yb))
+        n1, n2 = ((y - ya) / la, (xa - x) / la), ((yb - y) / lb, (x - xb) / lb)
+        k = f / max(1 + n1[0] * n2[0] + n1[1] * n2[1], 0.2)         # o limite evita bico longo em ângulo muito agudo
+        out.append([x + k * (n1[0] + n2[0]), y + k * (n1[1] + n2[1])])
+    return out
+
+
 # ---------------------------------------------------------------------- leitura
 def _num(v, onde, campo, minimo=None, estrito=False):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
@@ -177,6 +192,9 @@ def ler_radiers(itens):
         r["q_kPa"] = _num(r["q_kPa"], onde, "q_kPa", 0)
         for k in ("interface", "escavar"):
             r[k] = _bool(r[k], onde, k)
+        r["folga_interface"] = _num(r["folga_interface"], onde, "folga_interface", 0)
+        if r["folga_interface"] > 2:
+            raise ErroEntrada(f"{onde}: folga_interface vai de 0 a 2 m")
         if r["ligacao_estacas"] not in LIGACOES:
             raise ErroEntrada(f"{onde}: ligacao_estacas desconhecida ({r['ligacao_estacas']})")
         pil, usados = [], set()
@@ -208,6 +226,8 @@ def ler_radiers(itens):
         for j in range(i + 1, len(out)):
             if sobrepostos(out[i]["contorno"], out[j]["contorno"]):
                 raise ErroEntrada(f"radiers {out[i]['nome']} e {out[j]['nome']} se sobrepõem ou se tocam em planta")
+            if sobrepostos(*(alargado(q["contorno"], q["folga_interface"] if q["interface"] else 0) for q in (out[i], out[j]))):
+                raise ErroEntrada(f"as interfaces dos radiers {out[i]['nome']} e {out[j]['nome']} se sobrepõem; diminua folga_interface")
     return out
 
 

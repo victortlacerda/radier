@@ -194,6 +194,11 @@ checar([x[0] for x in log].count("delete") == 1 and any(x[0] == "activate" and "
 checar(perto(res["resumo"][0]["contato_max_kPa"], 58), "pressão de contato")
 checar(any("não use a pressão" in a.lower() for a in res["avisos"]) and any(C.AVISO_CONTATO in a for a in C.derivados(C.de_contrato(com(interface=True))[0])["avisos"]), "avisa que a pressão da interface não é a de contato")
 checar(not any("não use a pressão" in a.lower() for a in roda(BASE, "sem_interface")[0]["avisos"]), "sem interface, sem esse aviso")
+checar([[round(v, 6) for v in p] for p in C.alargado([[0, 0], [18, 0], [18, 6], [8, 6], [8, 12], [0, 12]], 1)] == [[-1, -1], [19, -1], [19, 7], [9, 7], [9, 13], [-1, 13]], "contorno em L alargado 1 m")
+res, log, info = roda(json.load(open(RAIZ / "exemplos" / "radier_exemplo_interface_folga_escavado_plaxis3d.json", encoding="utf-8")), "folga")
+pts = [x[1:] for x in log if x[0] == "surface"]
+pontos = S.RESULTADOS / "folga" / "radier_contato_pontos.csv"
+checar(res["ok"] and any("(-1.0, -1.0, -1.0)" in str(p).replace("[", "(").replace("]", ")") for p in pts) and len(pontos.read_text(encoding="utf-8-sig").splitlines()) > 50, f"interface com folga: superfície própria e pontos de tensão gravados ({res['erro']})")
 
 d = copy.deepcopy(BASE)
 d["radiers"].append({"nome": "R2", "contorno": C.vertices_retangulo(30, 6, 6, 6, 0), "z": -2, "d": .5, "q_kPa": 50})
