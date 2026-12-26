@@ -277,6 +277,78 @@ with contextlib.redirect_stdout(io.StringIO()) as txt:
     rc = programa_radier.main([exemplo, "--senha", "x"])
 checar(rc == 3 and "Atualize a pasta estaca" in txt.getvalue() and not F.LOG, "pasta estaca antiga, sem a trava: recusa")
 api.exigir_plaxis3d = trava
+perdida = api.ConexaoPerdida
+del api.ConexaoPerdida
+F.LOG.clear()
+with contextlib.redirect_stdout(io.StringIO()) as txt:
+    rc = programa_radier.main([exemplo, "--senha", "x"])
+checar(rc == 3 and "Atualize a pasta estaca" in txt.getvalue() and not F.LOG, "pasta estaca sem o tratamento de queda: recusa")
+api.ConexaoPerdida = perdida
+
+
+# ------------------------------------------------------------------ o Output cai durante a leitura
+class RedeCaiu(OSError):
+    """Como requests.exceptions.ConnectionError: não é a do Python, só tem o mesmo nome."""
+
+
+RedeCaiu.__name__ = "ConnectionError"
+Sd, En = plaxis_falso.Saida, plaxis_falso.Entrada
+originais = Sd.getcurveresults, Sd.getresults, En.view, Sd.addcurvepoint
+cai = {}
+
+
+def queda(f, tipo):
+    def g(self, *a):
+        cai["leituras"] += 1
+        if cai["em"] == tipo:
+            cai["n"] -= 1
+            if cai["n"] < 0:
+                raise RedeCaiu("WinError 10061")
+        return f(self, *a)
+    return g
+
+
+def ver(self, fase):
+    cai["aberturas"] += 1
+    if cai["aberturas"] > 1 and cai["volta"]:
+        cai["em"] = None
+    return originais[2](self, fase)
+
+
+Sd.getcurveresults, Sd.getresults, En.view = queda(originais[0], "curva"), queda(originais[1], "placa"), ver
+
+
+def com_queda(em, n, volta, d=BASE):
+    cai.update(em=em, n=n, volta=volta, leituras=0, aberturas=0)
+    return roda(d, f"queda_{em}_{volta}")[0]
+
+
+certo = com_queda(None, 0, True)
+checar(certo["ok"] and certo["incompleto"] is False and not certo["erro"], f"sem queda: OK e completo ({certo['erro']})")
+for em, n in (("curva", 30), ("placa", 5)):
+    x = com_queda(em, n, True)
+    checar(x["ok"] and cai["aberturas"] == 2 and x["curva"] == certo["curva"] and x["placas"] == certo["placas"], f"cai uma vez ({em}): abre de novo e lê tudo")
+x = com_queda("curva", 30, False)
+checar(not x["ok"] and x["incompleto"] and "a curva carga" in x["erro"] and "mapa do radier R1" in x["erro"] and "parou de responder" in x["erro"] and cai["leituras"] < 40, f"cai de vez na curva: incompleto, e para logo ({cai['leituras']} leituras)")
+quebrado = com_queda("placa", 5, False)
+checar(not quebrado["ok"] and quebrado["incompleto"] and quebrado["curva"] == certo["curva"] and "a curva" not in quebrado["erro"] and "mapa do radier R1" in quebrado["erro"], "cai no mapa: incompleto, com a curva já lida")
+cai.update(em="placa", n=5, volta=False, leituras=0, aberturas=0)
+with contextlib.redirect_stdout(io.StringIO()) as txt:
+    rc = programa_radier.main([exemplo, "--senha", "x"])
+checar(rc == 1 and "INCOMPLETO" in txt.getvalue() and "\nOK" not in txt.getvalue(), "terminal: INCOMPLETO e saída 1")
+cai.update(em=None)
+Sd.getresults = lambda self, alvo, tipo, loc: (_ for _ in ()).throw(RuntimeError("recusado")) if str(tipo).endswith("Q23") else originais[1](self, alvo, tipo, loc)
+x = roda(BASE, "sem_q23")[0]
+checar(x["incompleto"] and "mapa do radier R1 (Q23)" in x["erro"], f"uma grandeza recusada: diz qual ({x['erro']})")
+Sd.getresults = originais[1]
+Sd.getcurveresults = lambda self, no, p, t: (_ for _ in ()).throw(RuntimeError("recusado")) if no is self.Nodes[1] and float(p.Reached.SumMstage) > .5 else originais[0](self, no, p, t)
+x = roda(BASE, "curva_cortada")[0]
+checar(x["incompleto"] and "(até 50 % da carga)" in x["erro"], "curva cortada em um ponto: diz qual e até onde")
+Sd.getcurveresults = originais[0]
+Sd.addcurvepoint = lambda self, *a: (_ for _ in ()).throw(RedeCaiu("fechou"))
+x = roda(BASE, "janela_fechou")[0]
+checar(x["incompleto"] and x["placas"]["R1"] and any("janela de pontos" in a for a in x["avisos"]), "janela de pontos fechou: calcula e sai incompleto")
+Sd.getcurveresults, Sd.getresults, En.view, Sd.addcurvepoint = originais
 r = subprocess.run([sys.executable, str(RAIZ / "programa_radier.py"), exemplo, "--so-conferir"], capture_output=True, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
 checar(r.returncode == 0 and "γ" in r.stdout.decode("utf-8"), f"resumo com a saída em arquivo (cp1252) {r.stderr[-200:]}")
 
@@ -398,6 +470,11 @@ else:
         minimo = copy.deepcopy(r2); minimo["resumo"][0]["pilares"][0]["nos_secao"] = 9
         pg.evaluate("r => mostrarRadier(r)", json.loads(json.dumps(S.limpo(minimo), default=str)))
         checar(pg.locator("#malhaMinima").count() == 1 and "Nós na seção" in pg.inner_text("#res"), "nós na seção e aviso de malha mínima")
+        antigo = {k: v for k, v in quebrado.items() if k not in ("incompleto", "erro")} | {"ok": True}
+        vistos = []
+        for x in (quebrado, antigo, certo):
+            pg.evaluate("r => mostrarRadier(r)", json.loads(json.dumps(S.limpo(x), default=str))); vistos.append(pg.locator("#incompleto").count())
+        checar(vistos == [1, 1, 0], f"tela: resultado incompleto, também o de versão antiga {vistos}")
         pg.evaluate("c => __app.carregarContrato(c)", FINO); m = pg.evaluate("__app.contrato().modelo_radier")
         pg.evaluate("c => __app.carregarContrato(c)", SEC); m2 = pg.evaluate("__app.contrato().modelo_radier")
         checar(m["refino_pilares"] == .05 and "refino_pilares" not in m2 and pg.input_value("#mod_refino_pil") == "", "refino dos pilares vai e volta, e é opcional")

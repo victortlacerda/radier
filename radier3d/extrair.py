@@ -93,14 +93,43 @@ class ExtratorRadier(Extrator):
                 for k, nos in por.items()}
 
     # ------------------------------------------------------------------ tudo
+    def faltas_radier(self, curva, placas, contato, ms):
+        """O que devia ter vindo do Output e não veio: qualquer item torna o resultado incompleto."""
+        out, fases, rs = [], self.info.get("fases_calc"), self.info["radiers"]
+        ult = {p["alvo"]: 0.0 for p in self.info["nomes"].get("curva") or []}
+        for n in curva:
+            ult[n["ponto"]] = max(ult.get(n["ponto"], 0.0), n["SumMstage"])
+        if not any(ult.values()):
+            out.append("a curva carga × recalque")
+        else:
+            # fase concluída vai até 100 %; se o cálculo parou, vale o ponto que chegou mais longe
+            topo = 1.0 if fases and all(f["ok"] for f in fases) else max(ult.values())
+            curtas = [f"{n} (até {100 * v:.0f} % da carga)" for n, v in ult.items() if v < topo - 1e-3]
+            if curtas:
+                out.append("a curva inteira de " + ", ".join(curtas[:6]) + ("…" if len(curtas) > 6 else ""))
+        for r in rs:
+            nos = placas.get(r["nome"]) or []
+            sem = [t for k, t in (("recalque_mm", "recalque"),) + tuple((g, g) for g in GRANDEZAS) if not any(n[k] is not None for n in nos)]
+            if sem:
+                out.append(f"o mapa do radier {r['nome']}" + ("" if not nos else f" ({', '.join(sem)})"))
+            if r["interface"] and not contato.get(r["nome"]):
+                out.append(f"a pressão de contato do radier {r['nome']}")
+        if ms is None:
+            out.append("a parcela final da carga")
+        return out
+
     def extrair(self, pasta):
-        self.abrir_output()
-        curva = opcional(self.log, "curva", self.curva) or []
-        placas = opcional(self.log, "placas", self.placas) or {}
+        """Se o Output cair, abre de novo uma vez; se cair outra vez, grava o que já veio e preenche self.faltas."""
+        self.output_ok, self.religou = True, False
+        self._abrir()
+        curva = self._ler_etapa("a curva", lambda: opcional(self.log, "curva", self.curva)) or []
+        placas = self._ler_etapa("o mapa da placa", lambda: opcional(self.log, "placas", self.placas)) or {}
         contato = {}
         if any(r["interface"] for r in self.info["radiers"]):
-            contato = opcional(self.log, "contato", self.contato) or {}
-        ms = opcional(self.log, "SumMstage final", lambda: mstage(list(self.fase.Steps.value)[-1]))
+            contato = self._ler_etapa("a pressão de contato", lambda: opcional(self.log, "contato", self.contato)) or {}
+        ms = self._ler_etapa("a parcela final da carga", lambda: opcional(
+            self.log, "SumMstage final", lambda: mstage(list(self.fase.Steps.value)[-1])))
+        self.faltas = self.faltas_radier(curva, placas, contato, ms)
         self.dados = {"curva": curva, "placas": placas, "contato": contato, "SumMstage_final": ms,
                       "resumo": [resumo_radier(r, placas.get(r["nome"]) or [], contato.get(r["nome"]) or [], ms)
                                  for r in self.info["radiers"]]}

@@ -18,7 +18,7 @@ import os
 import re
 import time
 
-from estaca.plaxis3d.api import ErroPlaxis, achar, ativar, definir, lista, nome_de, opcional, tentar, valor
+from estaca.plaxis3d.api import ConexaoPerdida, ErroPlaxis, achar, ativar, definir, lista, nome_de, opcional, tentar, valor
 from estaca.plaxis3d.modelo import EstacasPlaxis3D
 
 from .conexao import conectar
@@ -260,8 +260,11 @@ class RadierPlaxis3D(EstacasPlaxis3D):
                 g_o.addcurvepoint("node", p["x"], p["y"], p["z"])
             g_o.update()
             return True
-        if opcional(self.log, "pontos de curva", marcar):
-            self.nomes["curva"] = pontos
+        try:
+            if opcional(self.log, "pontos de curva", marcar):
+                self.nomes["curva"] = pontos
+        except ConexaoPerdida:          # quem caiu foi a janela de pontos; se for o Input, a próxima etapa acusa
+            self.avisos.append("a janela de pontos de curva do PLAXIS fechou: a curva carga × recalque não vai sair.")
 
     def desativar_escavado(self, fase):
         """No modo Staged construction o volume vira um pedaço por camada, com nome Soil_1_Soil_2_1 (Soil_2 = volume)."""

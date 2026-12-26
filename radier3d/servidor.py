@@ -49,14 +49,14 @@ def executar(s_i, g_i, caso, der, pasta, senha, calcular, eco):
         try:
             res["arquivos"] = [os.path.basename(a) for a in ex.extrair(pasta).values()]
             res.update(ex.dados)
-            for chave, texto in (("curva", "a curva carga × recalque não veio"), ("placas", "o mapa de recalque e momentos não veio")):
-                d = ex.dados[chave]
-                if not (any(d.values()) if isinstance(d, dict) else d):
-                    av.append(f"{texto} do Output; veja extracao_log.json.")
-            if any(r["interface"] for r in info["radiers"]) and not any(ex.dados["contato"].values()):
-                av.append("a pressão de contato na interface não veio do Output; veja extracao_log.json.")
+            falta = ex.aviso_incompleto()
+            if falta:
+                falta += ". Rode de novo; detalhes em extracao_log.json"
         except Exception as e:  # noqa: BLE001
-            av.append(f"calculou, mas a leitura dos resultados falhou: {e}")
+            falta = f"o PLAXIS calculou, mas a leitura dos resultados falhou: {e}"
+        res["incompleto"] = bool(falta)
+        if falta:           # sem isto, um resultado pela metade sairia como OK
+            res["ok"], res["erro"] = False, "; ".join(x for x in (res["erro"], falta) if x)
     res["avisos"] = av
     return res
 

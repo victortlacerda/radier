@@ -69,6 +69,10 @@ comando e a grafia que funcionou) e `extracao_log.json`.
 - **Distorção:** maior recalque diferencial entre dois pilares ÷ distância entre eles.
 - **Momentos e cortantes:** eixos locais e sinal do PLAXIS. Máximo e mínimo vêm de todos os nós, inclusive sob os pilares.
 
+Se o Output parar de responder durante a leitura, o programa o abre de novo uma vez. Se cair outra vez, ou se faltar curva, mapa ou
+pressão de contato, o resultado sai como **INCOMPLETO** (saída 1 no terminal), com o que já foi lido. Antes saía "OK". Precisa da
+pasta `estaca` com o commit 4b0cd58 ou mais novo; com uma antiga, o radier não conecta. [PLAXIS simulado]
+
 ## Picos sob os pilares
 
 No exemplo com carga pontual, no PLAXIS real, passar o refino de 0,5 para 0,25 mudou pouco o recalque e muito os picos:

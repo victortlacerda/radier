@@ -61,7 +61,7 @@ def main(argv=None):
     E.salvar(caso, str(pasta / "caso.json"))
     res = servidor.executar(s_i, g_i, caso, der, str(pasta), senha, not a.so_montar, print)
     servidor.gravar_resultado(str(pasta), dict(res, avisos=av + der["avisos"] + res["avisos"]))
-    print("\n" + ("OK" if res["ok"] else f"FALHOU: {res['erro']}") + f"\nProjeto: {res['projeto']}")
+    print("\n" + ("OK" if res["ok"] else ("INCOMPLETO" if res.get("incompleto") else "FALHOU") + f": {res['erro']}") + f"\nProjeto: {res['projeto']}")
     for x in res["avisos"]:
         print("(aviso) " + x)
     for r in res.get("resumo") or []:
