@@ -24,21 +24,39 @@ def donos(porta):
 api.donos_da_porta = donos
 
 
+class SoValue:
+    """Como o PlxProxyIPDouble real: tem .value e str(), mas float() direto dá TypeError."""
+    def __init__(self, v):
+        self._v = v
+
+    @property
+    def value(self):
+        return "?" if "value" in FALHAS else self._v
+
+    def __str__(self):
+        return str(self._v)
+
+
 class PorFase:
     """Propriedade com um valor por fase: lê e grava como no plxscripting, obj.sigz[fase]."""
     def __init__(self, padrao, ignora=False):
         self.padrao, self.v, self.ignora = padrao, {}, ignora
 
     def __getitem__(self, fase):
-        return self.v.get(str(fase), self.padrao)
+        return SoValue(self.v.get(str(fase), self.padrao))
 
     def __setitem__(self, fase, x):
         F.LOG.append(("set por fase", str(fase), x))
+        if "forma" in FALHAS:
+            raise TypeError("forma recusada")
+        self.set(fase, x)
+
+    def set(self, fase, x):
         if not self.ignora:
             self.v[str(fase)] = x
 
 
-FALHAS = set()       # "sigz" = gravar na fase não tem efeito; "some" e "ponto" = a carga não aparece
+FALHAS = set()       # "sigz" = gravar na fase não tem efeito; "forma" = só aceita .set(); "value" = .value não dá número; "some" e "ponto" = a carga não aparece
 
 
 def carga_na_fase(nome, prop, x):
@@ -134,7 +152,7 @@ class Entrada(F.Input):
             if isinstance(obj, F.Obj) and "Active" not in obj._p:
                 raise RuntimeError("objeto do modo Structures")      # no real só vale buscado de novo em g_i
             for o in obj if isinstance(obj, list) else [obj]:
-                o.Active[fase] = True
+                o.Active.set(fase, True)
         super().activate(obj, fase)
 
     def deactivate(self, obj, fase):

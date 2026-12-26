@@ -289,10 +289,28 @@ class RadierPlaxis3D(EstacasPlaxis3D):
         self.etapa("Conferindo as cargas ativas")
 
         def ler(obj, prop):
-            return float(valor(getattr(obj, prop)[fase]))
+            v = getattr(obj, prop)[fase]            # PlxProxyIPDouble: float(v) direto dá TypeError no PLAXIS real
+            try:
+                return float(valor(v))
+            except (TypeError, ValueError):
+                return float(str(v))
+
+        def gravar(obj, prop, x):
+            """Grava na fase por uma das formas da API; só vale a que a releitura confirma."""
+            def confirmado(fn):
+                fn()
+                if abs(ler(obj, prop) - x) > 1e-6 * abs(x):
+                    raise ErroPlaxis(f"a releitura deu {ler(obj, prop):g}, e devia dar {x:g}")
+            tentar(self.log, f"{nome_de(obj)}.{prop} na fase Carga = {x:g}",
+                   lambda: confirmado(lambda: getattr(obj, prop).__setitem__(fase, x)),
+                   lambda: confirmado(lambda: getattr(obj, prop).set(fase, x)),
+                   lambda: confirmado(lambda: g.set(getattr(obj, prop), fase, x)))
 
         def ativa(obj):
-            return str(valor(obj.Active[fase])).strip().lower() in ("true", "1")
+            v = str(obj.Active[fase]).strip().lower()
+            if v not in ("true", "false", "1", "0"):
+                raise ErroPlaxis(f"{nome_de(obj)}: não entendi Active = {v}")
+            return v in ("true", "1")
 
         def pedacos(colecao, prefixo):
             """[(nome, objeto, cargas que lhe dão o nome)] dos pedaços ativos."""
@@ -313,7 +331,7 @@ class RadierPlaxis3D(EstacasPlaxis3D):
             for nome, o, donos in pedacos("SurfaceLoads", "SurfaceLoad") if sup else []:
                 q, antes = -sum(c["q"] for c in donos), ler(o, "sigz")
                 if len(donos) > 1:
-                    o.sigz[fase] = q
+                    gravar(o, "sigz", q)
                 depois = ler(o, "sigz")
                 if abs(depois - q) > 1e-6 * abs(q):
                     raise ErroPlaxis(f"{nome}: sigz = {depois:g} kPa na fase, e devia ser {q:g}")

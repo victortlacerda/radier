@@ -143,6 +143,12 @@ r3, _, info = roda(mix, "mistura")
 checar(r3["ok"] and perto(info["nomes"]["conferencia_cargas"]["ativo_kN"], 1.5 * (8560 + 720 + 500), 1e-3) and any(k.startswith("PointLoad") for k in por_fase(info)), f"dois radiers, pilares com e sem seção, fator 1,5 ({r3['erro']})")
 r3, _, info = roda(com(q_kPa=0, pilares=SEC["radiers"][0]["pilares"]), "soseccao")
 checar(r3["ok"] and perto(info["nomes"]["conferencia_cargas"]["ativo_kN"], 6400, 1e-3), f"seção sem carga distribuída ({r3['erro']})")
+for forma in ("forma", "value"):
+    for d in (BASE, SEC):
+        plaxis_falso.FALHAS.add(forma)
+        r3, _, info = roda(d, "outra_" + forma)
+        plaxis_falso.FALHAS.clear()
+        checar(r3["ok"] and perto(info["nomes"]["conferencia_cargas"]["ativo_kN"], 8560, 1e-3), f"gravar e ler por fase por outra forma da API: {forma} ({r3['erro']})")
 for falha in ("sigz", "some", "ponto"):
     plaxis_falso.FALHAS.add(falha)
     r3, log, _ = roda(BASE if falha == "ponto" else SEC, "falha_" + falha)
