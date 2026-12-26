@@ -19,38 +19,12 @@ import os
 from estaca.plaxis3d.api import opcional, tentar, valor
 from estaca.plaxis3d.extrair import Extrator, _n, _vals, mstage
 
-from .conexao import conectar
 from .contas import distancia_borda
 
 GRANDEZAS = ("M11", "M22", "M12", "Q13", "Q23")
 
 
-def achar_fase(g, nome):
-    """Fase pelo nome. O PLAXIS real devolve Identification com sufixo, como "Carga [Phase_2]"."""
-    for f in g.Phases:
-        try:
-            ident = str(valor(f.Identification))
-        except Exception:  # noqa: BLE001
-            continue
-        if ident == nome or ident.startswith(nome + " ["):
-            return f
-    return None
-
-
 class ExtratorRadier(Extrator):
-    def abrir_output(self):
-        """Abre o Output na fase Carga e acha a mesma fase lá."""
-        _, self.g_o = conectar(self.g_i.view(self._carga(self.g_i, "Input")), self.senha, self.host, "Output")
-        self.fase = self._carga(self.g_o, "Output")
-        return self.g_o
-
-    def _carga(self, g, onde):
-        f = achar_fase(g, "Carga")
-        if f is None:       # é sempre a última criada
-            self.log.append(f"fase Carga não achada pelo nome no {onde}; usei a última")
-            f = g.Phases[-1]
-        return f
-
     # ------------------------------------------------------------------ curva
     def curva(self):
         g_o, log = self.g_o, self.log
