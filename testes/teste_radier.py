@@ -252,6 +252,12 @@ checar("segredo123" not in textos + json.dumps(e), "senha não vai para arquivo 
 # ------------------------------------------------------------------ só fala com o PLAXIS 3D
 import programa_radier  # noqa: E402
 import subprocess  # noqa: E402
+# casos para o PLAXIS real: aqui só se confere que montam, desativam solo quando há escavação e a carga fecha (o PLAXIS falso não calcula os pedaços)
+for nome, escava, carga in (("escavacao", True, 8560), ("interface", False, 8560), ("contorno_L", False, 5660), ("contorno_L_escavacao_2_camadas", True, 5660)):
+    x, _, info = roda(json.load(open(RAIZ / "exemplos" / f"radier_exemplo_{nome}_plaxis3d.json", encoding="utf-8")), "real_" + nome)
+    n = info["nomes"]
+    checar(x["ok"] and bool(n.get("escavados")) == escava and abs(x["resumo"][0]["carga_kN"] - carga) < 1e-6
+           and bool(n["radiers"]["R1"]["interface"]) == (nome == "interface"), f"exemplo {nome}: {n.get('escavados')} {x['erro']}")
 api, exemplo = plaxis_falso.api, str(RAIZ / "exemplos" / "radier_exemplo_plaxis3d.json")
 for dono, trecho in (([plaxis_falso.IN2], "Plaxis2DXInput.exe"), (["?"], "não consegui identificar"), (None, "não consegui conferir")):
     api.donos_da_porta = lambda p, d=dono: d

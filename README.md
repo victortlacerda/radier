@@ -13,7 +13,7 @@ O código comum (solo, conexão, servidor local) é o `estaca.plaxis3d`, e a pá
 dois é copiado para cá; deixe as pastas lado a lado:
 
 - no computador: `C:\Users\User\radier` ao lado de `C:\Users\User\estaca`;
-- pelo GitHub: `radier` (ramo `feat/radier`) ao lado de `estaca` (ramo `feat/plaxis3d`) e de `plaxis3d-automacao` (ramo
+- pelo GitHub: `radier` (ramo `main`) ao lado de `estaca` (ramo `feat/plaxis3d`) e de `plaxis3d-automacao` (ramo
   `feat/radier`), que tem a página.
 
 A tela deste app só tem radier e pilares. Um arquivo com sapatas ou estacas abre sem elas, e as conferências dizem o que
@@ -144,8 +144,15 @@ ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e
 
 ## Próximas rodadas reais
 
-1. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
-2. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
+Solo fictício em todos; refino 0,25 no radier e automático nos pilares. Compare com a coluna 0,25 / 0,035 da tabela acima
+(recalque de 12,62 mm). [PLAXIS simulado]
+
+| Arquivo em `exemplos/` | O que confere |
+|---|---|
+| `radier_exemplo_escavacao_plaxis3d.json` | `nomes.escavados` com um pedaço de solo, sem furo fora do radier; carga de 8.560 kN; recalque parecido com 12,62 mm |
+| `radier_exemplo_interface_plaxis3d.json` | interface **embaixo** da placa; pressão de contato em todo o radier, positiva, com média da ordem de 60 kPa |
+| `radier_exemplo_contorno_L_plaxis3d.json` | placa em L com 156 m², sem nós no vazio; pilar P2 de 0,30 × 0,60 m girado 30°; carga de 5.660 kN |
+| `radier_exemplo_contorno_L_escavacao_2_camadas_plaxis3d.json` | escavação em L de 1,5 m, com dois pedaços de solo em `nomes.escavados` |
 
 ## Limitações
 

@@ -278,6 +278,7 @@ class RadierPlaxis3D(EstacasPlaxis3D):
                     raise ErroPlaxis(f"{nome_de(solo)}: nenhum pedaço em Soils")
                 for s in pedacos:
                     g.deactivate(s, fase)
+                self.nomes.setdefault("escavados", {})[radier] = [nome_de(s) for s in pedacos]
                 return pedacos
             tentar(log, f"desativar o solo escavado de {radier}", por_nome, lambda: g.deactivate(solo, fase))
 
