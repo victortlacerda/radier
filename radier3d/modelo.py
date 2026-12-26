@@ -5,7 +5,7 @@ Origem de cada comando:
   [validado]    = já rodou no PLAXIS 3D 2024.2 pelos scripts de sapata/ (surface, plate, surfload, mesh, K0, fases);
   [tutorial]    = log oficial da Bentley, Tutorial 1 (Casos B e C): platemat com "Gamma" e "D3d", extrude do volume
                   escavado, delete da superfície auxiliar, deactivate de Soil_<camada>_Soil_<volume>, pointload + Fz;
-  [não testado] = escrito pela documentação (interface sob a placa, refino da placa).
+  [não testado] = escrito pela documentação (interface sob a placa, coleção do refino no modo Mesh).
 
 Fases: Initial (K0) -> [Escavação] -> [fases extras da subclasse] -> Radier -> Carga.
 O radier estaqueado aproveita esta classe: sobrescreve estruturas_extra() e fases_extra() (ver README).
@@ -145,25 +145,53 @@ class RadierPlaxis3D(EstacasPlaxis3D):
             self.cargas.append(carga)
             self.nomes["cargas"].append(dict(c, objeto=nome_de(carga)))
 
-    def refinar(self, der, refino):
-        """CoarsenessFactor da superfície do radier, conferido por leitura (um setattr sem erro pode não valer)."""
+    def _faces(self, nome):
+        """Faces do modo Mesh que vieram da superfície `nome` (Polygon_1 -> Polygon_1_1, Polygon_1_2...).
+
+        Visto no PLAXIS 3D 24.02: a coleção do modo Mesh é g.Surfaces, e g.Polygons não existe lá."""
         g = self.g_i
-        if refino >= 1:
-            return
+
+        def por_colecao():
+            achados = [p for p in g.Surfaces if nome_de(p) == nome or nome_de(p).startswith(nome + "_")]
+            if not achados:
+                raise ErroPlaxis(f"{nome}: nada em Surfaces")
+            return achados
+
+        def pelo_nome():
+            achados = []
+            while True:
+                try:
+                    achados.append(getattr(g, f"{nome}_{len(achados) + 1}"))
+                except Exception:  # noqa: BLE001 - acabaram as faces
+                    break
+            if not achados:
+                raise ErroPlaxis(f"{nome}_1: não existe")
+            return achados
+        return tentar(self.log, f"faces de {nome} no modo Mesh", por_colecao, pelo_nome)
+
+    def refinar(self, der, refino):
+        """CoarsenessFactor da superfície do radier, conferido por leitura (um setattr sem erro pode não valer).
+
+        Sem isto o PLAXIS já usa 0,5 nas faces com estrutura ou carga; por isso o fator é gravado sempre, também o 1."""
+        self.nomes["refino"] = {}
         for r in der["radiers"]:
             nome = self.nomes["radiers"][r["nome"]]["superficie"]
 
             def aplicar():
-                achados = [p for p in g.Polygons if nome_de(p) == nome or nome_de(p).startswith(nome + "_")]
-                if not achados:
-                    raise ErroPlaxis(f"{nome}: não achei a superfície no modo Mesh")
-                for p in achados:
+                faces = []
+                for p in self._faces(nome):
+                    antes = float(valor(p.CoarsenessFactor))
                     definir(self.log, p, "CoarsenessFactor", refino)
-                    if abs(float(valor(p.CoarsenessFactor)) - refino) > 1e-6:
-                        raise ErroPlaxis(f"{nome}: o fator não ficou em {refino}")
-                return True
-            if not opcional(self.log, f"refino da malha em {r['nome']} [não testado]", aplicar):
-                self.avisos.append(f"radier {r['nome']}: o refino da malha não foi aplicado; confira a malha sob o radier.")
+                    depois = float(valor(p.CoarsenessFactor))
+                    if abs(depois - refino) > 1e-6:
+                        raise ErroPlaxis(f"{nome_de(p)}: o fator ficou em {depois}, e não em {refino}")
+                    faces.append({"face": nome_de(p), "antes": antes, "depois": depois})
+                return faces
+            faces = opcional(self.log, f"refino da malha em {r['nome']}", aplicar)
+            self.nomes["refino"][r["nome"]] = faces
+            if not faces:
+                self.avisos.append(f"radier {r['nome']}: o refino {refino:g} não foi aplicado; vale o padrão do PLAXIS "
+                                   "(0,5 sob estruturas). Confira a malha sob o radier.")
 
     def malhar(self, der):
         g = self.g_i
@@ -204,9 +232,9 @@ class RadierPlaxis3D(EstacasPlaxis3D):
             if o["interface"] is not None:
                 def ativar_interface(o=o):
                     n = nome_de(o["interface"])
-                    achados = [i for i in self.g_i.Interfaces if nome_de(i) == n or nome_de(i).startswith(n + "_")]
+                    achados = [i for c in ("Interfaces", "NegativeInterfaces") for i in getattr(self.g_i, c, []) if nome_de(i) == n or nome_de(i).startswith(n + "_")]
                     if not achados:
-                        raise ErroPlaxis(f"{n}: nada em Interfaces")
+                        raise ErroPlaxis(f"{n}: nada em Interfaces nem NegativeInterfaces")
                     for i in achados:
                         self.g_i.activate(i, fase)
                     return True

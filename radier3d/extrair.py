@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """Lê o Output do radier e grava CSV e gráficos: curva carga × recalque, mapa de recalque e momentos, resumo.
 
-  - curva: ΣMstage × carga do radier e −Uz do nó [validado em sapata/];
-  - placa no último passo da fase Carga: X, Y, Z, Uz, M11, M22, M12, Q13 e Q23 [não testado], lidos de todas as placas
+  - curva: ΣMstage × carga do radier e −Uz do nó [real];
+  - placa no último passo da fase Carga: X, Y, Z, Uz, M11, M22, M12, Q13 e Q23 [real], lidos de todas as placas
     e separados por radier pela posição (dentro do contorno e na cota da base);
   - pressão efetiva na interface, só quando ela existe [não testado].
+[real] = lido no PLAXIS 3D 24.02 na rodada do exemplo em 26/12/2026.
 O recalque é o da fase Carga: o do peso próprio fica na fase Radier, porque os deslocamentos são zerados entre as duas.
 M11 e M22 seguem os eixos locais da placa no PLAXIS, que podem não coincidir com x e y; o sinal é o do PLAXIS.
 """
@@ -18,12 +19,38 @@ import os
 from estaca.plaxis3d.api import opcional, tentar, valor
 from estaca.plaxis3d.extrair import Extrator, _n, _vals, mstage
 
+from .conexao import conectar
 from .contas import distancia_borda
 
 GRANDEZAS = ("M11", "M22", "M12", "Q13", "Q23")
 
 
+def achar_fase(g, nome):
+    """Fase pelo nome. O PLAXIS real devolve Identification com sufixo, como "Carga [Phase_2]"."""
+    for f in g.Phases:
+        try:
+            ident = str(valor(f.Identification))
+        except Exception:  # noqa: BLE001
+            continue
+        if ident == nome or ident.startswith(nome + " ["):
+            return f
+    return None
+
+
 class ExtratorRadier(Extrator):
+    def abrir_output(self):
+        """Abre o Output na fase Carga e acha a mesma fase lá."""
+        _, self.g_o = conectar(self.g_i.view(self._carga(self.g_i, "Input")), self.senha, self.host, "Output")
+        self.fase = self._carga(self.g_o, "Output")
+        return self.g_o
+
+    def _carga(self, g, onde):
+        f = achar_fase(g, "Carga")
+        if f is None:       # é sempre a última criada
+            self.log.append(f"fase Carga não achada pelo nome no {onde}; usei a última")
+            f = g.Phases[-1]
+        return f
+
     # ------------------------------------------------------------------ curva
     def curva(self):
         g_o, log = self.g_o, self.log

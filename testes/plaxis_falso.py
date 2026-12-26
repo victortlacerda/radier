@@ -26,7 +26,7 @@ api.donos_da_porta = donos
 class Entrada(F.Input):
     def __init__(self):
         super().__init__()
-        self.Polygons, self.Interfaces = F.Colecao("Polygons"), F.Colecao("Interfaces")
+        self.Interfaces = F.Colecao("Interfaces")
         self.volumes, self.poligonos = [], []
 
     def surface(self, *pts):
@@ -52,8 +52,13 @@ class Entrada(F.Input):
 
     def gotomesh(self):
         super().gotomesh()
+        # como no PLAXIS 3D 24.02: a coleção é Surfaces (Polygons não existe) e o fator já começa em 0,5 nas estruturas
+        self.Surfaces = F.Colecao("Surfaces")
         for p, _ in self.poligonos:
-            self.Polygons.append(F.Obj(str(p) + "_1", CoarsenessFactor=F.Valor(1.0)))
+            f = F.Obj(str(p) + "_1", CoarsenessFactor=F.Valor(0.5))
+            self.Surfaces.append(f)
+            self.objs[str(f)] = f
+        self.Surfaces.append(F.Obj("Polygon_99_1", CoarsenessFactor=F.Valor(1.0)))
 
     def gotostages(self):
         super().gotostages()
@@ -79,6 +84,11 @@ def bacia(x, y):
 class Saida(F.Output):
     def __init__(self, entrada):
         super().__init__(entrada)
+        # o real acrescenta o nome interno, e aqui há uma fase depois da Carga, para pegar busca que só usa a última
+        self.Phases = [F.Phase(n) for n in ("Initial phase [InitialPhase]", "Radier [Phase_1]", "Carga [Phase_2]", "Outra [Phase_3]")]
+        for i, f in enumerate(self.Phases):
+            f._p["Steps"] = F.Valor([F.Obj(f"Step_{k}", Reached=F.Obj("Reached", SumMstage=F.Valor(k / 20 if i == 2 else 0.0)))
+                                     for k in range(1, 21)])
         self.ResultTypes._p["Plate"] = F.Tipos("Plate", ["X", "Y", "Z", "Uz", "M11", "M22", "M12", "Q13", "Q23"])
         self.ResultTypes._p["Interface"] = F.Tipos("Interface", ["X", "Y", "Z", "InterfaceEffectiveNormalStress"])
 

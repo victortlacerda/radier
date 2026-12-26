@@ -1,7 +1,8 @@
 # Radier no PLAXIS 3D · em desenvolvimento
 
 Monta, calcula e lê o resultado de **radiers sem estacas** no PLAXIS 3D 2024.2 por Python, a partir do app de locação.
-**Ainda não rodou no PLAXIS real:** os testes usam um PLAXIS simulado.
+**Rodou uma vez no PLAXIS real** (24.02.00.1144, 26/12/2026): o exemplo retangular montou, calculou e foi lido até o fim.
+O refino e a escolha da fase foram corrigidos depois disso e só passaram em PLAXIS simulado.
 
 ## Pastas
 
@@ -33,19 +34,19 @@ Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) 
 
 | Parte | Como | Origem |
 |---|---|---|
-| Solo, contorno, NA, K0 | classe comum de `estaca.plaxis3d` | [validado] com 1 camada em Mohr-Coulomb |
-| Radier | uma placa elástica isotrópica por contorno, na cota da **base** (contato com o solo) | [validado] em sapata retangular; polígono qualquer [não testado] |
+| Solo, contorno, NA, K0 | classe comum de `estaca.plaxis3d` | [real] com 2 camadas em Mohr-Coulomb |
+| Radier | uma placa elástica isotrópica por contorno, na cota da **base** (contato com o solo) | retângulo [real]; polígono qualquer [não testado] |
 | Módulo | informado, ou Ecs da NBR 6118:2014, 8.2.8, pelo fck | cálculo |
 | Peso próprio | γ·d. Na parte enterrada sem escavação, desconta o solo no lugar do concreto | cálculo |
-| Cargas | distribuída na área toda (`surfload`) e pilares como carga pontual (`pointload`, Fz) | [validado] e [tutorial] |
+| Cargas | distribuída na área toda (`surfload`) e pilares como carga pontual (`pointload`, Fz) | [real] |
 | Escavação (opcional) | `extrude` do terreno até a base e `deactivate` do solo do volume | [tutorial] |
 | Interface (opcional) | `neginterface` sob a placa | [não testado] |
-| Malha | preset geral e `CoarsenessFactor` na superfície do radier, conferido por leitura | preset [validado]; refino da placa [não testado] |
-| Fases | Initial (K0), Escavação (se houver), **Radier** (placa e peso), **Carga** (zera os deslocamentos) | [validado] em sapata |
-| Resultados | curva carga × recalque no centro, vértices e pilares; mapa de recalque, M11, M22, M12, Q13 e Q23 nos nós | curva [validado]; mapas [não testado] |
+| Malha | preset geral e `CoarsenessFactor` nas faces do radier, conferido por leitura (`nomes.refino` em `modelo_info.json`) | preset [real]; refino [não testado] |
+| Fases | Initial (K0), Escavação (se houver), **Radier** (placa e peso), **Carga** (zera os deslocamentos) | [real], sem a escavação |
+| Resultados | curva carga × recalque no centro, vértices e pilares; mapa de recalque, M11, M22, M12, Q13 e Q23 nos nós | [real] |
 
-[tutorial] = PLAXIS 3D Tutorial 1, *Foundation in overconsolidated clay*, log de comandos do Caso C. [validado] = já rodou
-no PLAXIS 3D 2024.2 pelos scripts de `sapata/`, não por este programa.
+[tutorial] = PLAXIS 3D Tutorial 1, *Foundation in overconsolidated clay*, log de comandos do Caso C. [real] = rodou por
+este programa no PLAXIS 3D 24.02.
 
 Domínio automático: folga lateral de 1,5·B e fundo a 2·B abaixo da base (mínimo de 5 m), com B = menor largura do radier.
 É da ordem do tutorial (18 × 18 m em 75 × 75 × 40 m). Confira a sensibilidade antes de usar em projeto.
@@ -61,12 +62,18 @@ comando e a grafia que funcionou) e `extracao_log.json`.
 - **Distorção:** maior recalque diferencial entre dois pilares ÷ distância entre eles.
 - **Momentos:** eixos locais e sinal do PLAXIS. Sob carga pontual, o pico depende da malha.
 
-## Primeira rodada real
+## Refino da malha
 
-1. `exemplos/radier_exemplo_plaxis3d.json` (solo de exemplo, só para testar) com malha grossa. Confirma placa, cargas,
-   refino, curva e os nomes em `ResultTypes.Plate`.
-2. O mesmo caso com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
-3. O mesmo caso com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
+O PLAXIS já usa fator 0,5 nas faces com estrutura ou carga, sem ninguém pedir: na rodada real o elemento foi de 1,91 m sob o
+radier e 3,82 m no resto. O campo **Refino** substitui esse valor: 1 deixa a face igual ao resto, 0,5 repete o padrão do
+PLAXIS e menos de 0,5 refina mais. Os pontos dos pilares continuam com o 0,5 do PLAXIS.
+
+## Próximas rodadas reais
+
+1. `exemplos/radier_exemplo_refino_025_plaxis3d.json`. Compare com o exemplo comum (recalque máximo 12,46 mm, 315 nós na
+   placa): a malha tem de ficar mais fina. Com refino 0,5 a malha não deve mudar.
+2. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
+3. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
 
 ## Limitações
 

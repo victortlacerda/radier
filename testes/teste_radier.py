@@ -108,6 +108,11 @@ sets = {(x[1], x[2]): x[3] for x in log if x[0] == "set"}
 checar(sets[("PlateMat_1", "d")] == .8 and perto(sets[("PlateMat_1", "gamma")], 8) and round(sets[("PlateMat_1", "E1")] / 1000) == 26838, "material da placa")
 checar(sum(v for (o, k), v in sets.items() if k == "Fz") == -6400 and sets[("SurfaceLoad_1", "sigz")] == -10, "cargas para baixo")
 checar(sets[("Polygon_1_1", "CoarsenessFactor")] == .5 and cmds.index("mesh") > cmds.index("gotomesh"), "refino da malha")
+checar(info["nomes"]["refino"] == {"R1": [{"face": "Polygon_1_1", "antes": .5, "depois": .5}]} and not info["avisos"] and ("Polygon_99_1", "CoarsenessFactor") not in sets, "refino conferido por leitura, só na face do radier")
+checar(not any("não achada" in x for x in json.load(open(S.RESULTADOS / "a" / "extracao_log.json", encoding="utf-8"))) and res["SumMstage_final"] == 1, "fase Carga achada com o sufixo do PLAXIS real")
+for q in (1, .25):
+    _, log, info = roda(dict(BASE, modelo_radier=dict(BASE["modelo_radier"], refino=q)), f"refino{q}")
+    checar(info["nomes"]["refino"]["R1"] == [{"face": "Polygon_1_1", "antes": .5, "depois": q}], f"refino {q} substitui o 0,5 do PLAXIS")
 w = res["resumo"][0]
 checar(perto(w["recalque_max_mm"], 48, 1e-3) and perto(w["recalque_min_mm"], 30, 1e-3) and perto(w["recalque_medio_mm"], 39, .1) and perto(w["diferencial_mm"], 18, 1e-3), "recalques")
 checar(perto(w["kv_kN_m3"], 8560 / 216 / (w["recalque_medio_mm"] / 1000), 1e-6) and perto(w["distorcao"], .001, 2e-4), "kv e distorção")
