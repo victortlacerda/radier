@@ -27,7 +27,7 @@ from estaca.plaxis3d.entrada import ErroEntrada, br
 
 PADRAO_RADIER = {"z": 0.0, "d": 0.6, "E": None, "fck_MPa": 25.0, "nu": 0.2, "gamma": 25.0, "q_kPa": 0.0, "pilares": [],
                  "interface": False, "escavar": False, "ligacao_estacas": "rigida"}
-PADRAO_MODELO = {"fator_carga": 1.0, "passos": 20, "malha": "medium", "refino": 0.5}
+PADRAO_MODELO = {"fator_carga": 1.0, "passos": 20, "malha": "medium", "refino": 0.5, "refino_pilares": None}   # None = igual a refino
 LIGACOES = ("rigida", "rotulada", "livre")
 
 
@@ -319,6 +319,8 @@ def derivados(caso):
     _num(m["refino"], "modelo", "refino", 0, True)
     if m["refino"] > 1:
         raise ErroEntrada("modelo: refino precisa ficar entre 0 e 1 (1 = sem refino)")
+    if m.get("refino_pilares") is not None and _num(m["refino_pilares"], "modelo", "refino_pilares", 0, True) > 1:
+        raise ErroEntrada("modelo: refino_pilares precisa ficar entre 0 e 1")
     if m["malha"] not in E.PRESETS_MALHA:
         raise ErroEntrada(f"malha desconhecida: {m['malha']}")
     dom = dominio(caso)
@@ -334,8 +336,24 @@ def derivados(caso):
             "fator_malha": E.PRESETS_MALHA[m["malha"]], "avisos": avisos(caso, dom, rs)}
 
 
+def elemento_global(caso, dom):
+    """Tamanho de elemento que o PLAXIS pede com fator 1 (m): fator da malha × diagonal do modelo. Dá os 3,82 m das rodadas reais."""
+    return E.PRESETS_MALHA[caso["modelo"]["malha"]] * math.sqrt(
+        (dom["xmax"] - dom["xmin"]) ** 2 + (dom["ymax"] - dom["ymin"]) ** 2 + dom["profundidade"] ** 2)
+
+
 def avisos(caso, dom, rs):
     A = []
+    lados = [min(p["a"], p["b"]) for r in rs for p in r["pilares"] if "a" in p and p["N_kN"] > 0]
+    if lados:
+        m, le, lado = caso["modelo"], elemento_global(caso, dom), min(lados)
+        el = le * (m.get("refino_pilares") or m["refino"])
+        if el > 0.5 * lado * 1.001:
+            f = max(0.035, math.floor(50 * lado / le) / 100)
+            A.append(f"malha sob os pilares: o elemento pedido ali tem {br(el)} m, e o menor lado de pilar, {br(lado)} m. A malha da "
+                     "seção tende a ficar no mínimo (dois triângulos), e os picos sob o pilar não ficam conferidos. "
+                     f"Para ter mais nós, use refino dos pilares perto de {br(f, 3)}"
+                     + (" ou aumente a malha geral." if le * f > 0.5 * lado * 1.001 else "."))
     for c in caso["camadas"]:
         if c.get("c") is not None and "c" in CL.MODELOS_SOLO[c.get("modelo") or "MC"]["campos"] and c["c"] < 0.1:
             A.append(f"camada {c['nome']}: c' = {br(c['c'])} kPa entra no PLAXIS como 0,1 kPa (estabilidade numérica).")
@@ -380,7 +398,8 @@ def resumo(caso, der):
     d, m = der["dominio"], caso["modelo"]
     L = [f"Caso: {caso['id']}   ({len(der['radiers'])} radier(s))",
          f"Domínio ({d['fonte']}): x {br(d['xmin'])} a {br(d['xmax'])}, y {br(d['ymin'])} a {br(d['ymax'])}, profundidade "
-         f"{br(d['profundidade'])} m;  NA em z = {br(caso['nivel_agua'])} m;  malha {m['malha']}, refino no radier {br(m['refino'])}",
+         f"{br(d['profundidade'])} m;  NA em z = {br(caso['nivel_agua'])} m;  malha {m['malha']}, refino no radier {br(m['refino'])}"
+         + (f", nos pilares {br(m['refino_pilares'], 3)}" if m.get("refino_pilares") else ""),
          "Camadas:"]
     for c in der["camadas"]:
         L += [f"  {c['nome'][:22]:<22} z {br(c['z_topo'])} a {br(c['z_base'])}  γ {br(c['gamma_unsat'], 1)}/{br(c['gamma_sat'], 1)}",

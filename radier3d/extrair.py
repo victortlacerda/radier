@@ -19,7 +19,7 @@ import os
 from estaca.plaxis3d.api import opcional, tentar, valor
 from estaca.plaxis3d.extrair import Extrator, _n, _vals, mstage
 
-from .contas import distancia_borda
+from .contas import cantos_pilar, distancia_borda
 
 GRANDEZAS = ("M11", "M22", "M12", "Q13", "Q23")
 
@@ -138,6 +138,9 @@ def resumo_radier(r, nos, contato, ms):
             out["kv_kN_m3"] = out["carga_kN"] / r["area"] / (med / 1000.0)
         ps = [(p, min(w, key=lambda n: math.dist((n["x"], n["y"]), (p["x"], p["y"])))["recalque_mm"]) for p in r["pilares"]]
         out["pilares"] = [{"nome": p["nome"], "N_kN": p["N_kN"], "recalque_mm": v} for p, v in ps]
+        for q, (p, _) in zip(out["pilares"], ps):
+            if "a" in p:            # 9 nós = dois triângulos de 6 nós, a malha mínima
+                q["nos_secao"] = sum(distancia_borda(n["x"], n["y"], cantos_pilar(p)) > -2e-3 for n in nos)
         pior = None
         for i in range(len(ps)):
             for j in range(i + 1, len(ps)):

@@ -86,7 +86,7 @@ No exemplo com carga pontual, no PLAXIS real, passar o refino de 0,5 para 0,25 m
 com o inverso. Com o elemento pela metade, o momento sob 1400 kN sobe P·(1+ν)/(4π)·ln 2 ≈ 93 kNm/m (o modelo deu 115 e 125),
 e o cortante dobraria (o modelo deu 2,4 e 2,7 vezes). Refinar mais não resolve.
 
-Com a seção informada (0,40 × 0,40 m), a carga se distribui em a × b e os momentos param de crescer, também no PLAXIS real:
+Com a seção informada (0,40 × 0,40 m), a carga se distribui em a × b. No PLAXIS real:
 
 | | refino 0,5 | refino 0,25 |
 |---|---|---|
@@ -97,8 +97,17 @@ Com a seção informada (0,40 × 0,40 m), a carga se distribui em a × b e os mo
 | Q13 mín. a máx. (kN/m) | −770 a 687 | −755 a 744 |
 | Q23 mín. a máx. (kN/m) | −663 a 658 | −745 a 740 |
 
-**O cortante na face do pilar ainda depende um pouco da malha:** variou até uns 12 %. Compare dois refinos antes de usar. Ele também
-continua alto, da ordem de N ÷ perímetro da seção (875 kN/m para 1400 kN). A placa não representa a espessura do concreto junto ao pilar, então leia o esforço na
+**Isto não prova convergência sob o pilar.** Nas duas rodadas cada seção ficou com os mesmos 9 nós, que são dois triângulos, a
+malha mínima: o elemento pedido (1,91 e 0,96 m) era maior que o lado do pilar. O momento mínimo quase não mudou porque a malha
+ali não mudou. O que mudou de malha foi em volta:
+
+| distância ao eixo | nós (0,5 → 0,25) | M11 mínimo | M22 mínimo |
+|---|---|---|---|
+| até 0,3 m | 54 → 54 | sem teste | sem teste |
+| 0,3 a 0,5 m | 5 → 46 | −382 → −394 | −263 → −278 |
+| 0,5 a 1 m | 69 → 134 | −354 → −358 | −251 → −244 |
+
+Falta rodar com refino próprio sob os pilares. O cortante na face variou até uns 12 % e da ordem de N ÷ perímetro da seção (875 kN/m para 1400 kN). A placa não representa a espessura do concreto junto ao pilar, então leia o esforço na
 seção de cálculo da norma, e não o máximo da tabela.
 
 ## Refino da malha
@@ -107,6 +116,11 @@ O PLAXIS já usa fator 0,5 nas faces com estrutura ou carga, sem ninguém pedir:
 radier e 3,82 m no resto. O campo **Refino** substitui esse valor: 1 deixa a face igual ao resto, 0,5 repete o padrão do
 PLAXIS e menos de 0,5 refina mais. Vale também nas áreas dos pilares com seção; os pilares em um ponto continuam com o 0,5
 do PLAXIS. Confirmado no PLAXIS real com 0,25: `Polygon_1_1` passou de 0,5 para 0,25.
+
+**Refino sob os pilares** (`refino_pilares`, opcional) vale só nas áreas dos pilares com seção. O PLAXIS pede ali um elemento de
+fator × (fator da malha geral) × diagonal do modelo; no exemplo, 3,82 m × fator. Só aparecem mais nós quando isso fica bem
+menor que o lado do pilar: com 0,40 m, 0,1 ainda pede 0,38 m e não deve bastar; 0,05 pede 0,19 m. A conferência calcula e
+sugere um valor. O resultado mostra os nós em cada seção e avisa quando são 9 ou menos.
 
 ## Cargas sobrepostas
 
@@ -121,8 +135,11 @@ ler, não calcula. A soma lê os valores no PLAXIS, mas usa as áreas do caso, e
 
 ## Próximas rodadas reais
 
-1. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
-2. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
+1. `exemplos/radier_exemplo_pilar_040_refino_025_pilares_0050_plaxis3d.json` e depois `..._pilares_0035_plaxis3d.json`: refino
+   0,25 no radier e 0,05 ou 0,035 só sob os pilares. Os nós até 0,3 m do eixo têm de passar dos 54, e aumentar do primeiro
+   para o segundo. Só então compare M11, M22 e cortantes sob o pilar. [não testado]
+2. O exemplo com a escavação marcada. Confirma o `extrude` e o nome dos pedaços de solo desativados.
+3. O exemplo com a interface marcada. Confirme no Output que ela ficou **embaixo** da placa.
 
 ## Limitações
 

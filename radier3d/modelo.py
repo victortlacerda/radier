@@ -195,8 +195,8 @@ class RadierPlaxis3D(EstacasPlaxis3D):
         self.log.append(f"pedaços de {nome}: {', '.join(nome_de(p) for p in achados)}")
         return achados
 
-    def refinar(self, der, refino):
-        """CoarsenessFactor da superfície do radier, conferido por leitura (um setattr sem erro pode não valer).
+    def refinar(self, der, refino, refino_pilares=None):
+        """CoarsenessFactor da superfície do radier (e das áreas dos pilares, se tiverem fator próprio), conferido por leitura (um setattr sem erro pode não valer).
 
         Sem isto o PLAXIS já usa 0,5 nas faces com estrutura ou carga; por isso o fator é gravado sempre, também o 1."""
         self.nomes["refino"] = {}
@@ -205,21 +205,34 @@ class RadierPlaxis3D(EstacasPlaxis3D):
             nome, sem = self.nomes["radiers"][r["nome"]]["superficie"], []
             areas = {c["alvo"]: c["area"] for c in self.nomes["cargas"] if c["radier"] == r["nome"] and c.get("area")}
 
+            def gravar(p, fator):
+                antes = float(valor(p.CoarsenessFactor))
+                definir(self.log, p, "CoarsenessFactor", fator)
+                depois = float(valor(p.CoarsenessFactor))
+                if abs(depois - fator) > 1e-6:
+                    raise ErroPlaxis(f"{nome_de(p)}: o fator ficou em {depois}, e não em {fator}")
+                return {"face": nome_de(p), "antes": antes, "depois": depois}
+
             def aplicar():
-                faces = []
+                faces, dos_pilares = [], set()
                 alvos = {nome_de(p): p for p in self._faces(nome)}
                 for pilar, area in areas.items():
                     pedacos = self._pedacos(area)
                     if not pedacos:
                         sem.append(pilar)
                     alvos.update({nome_de(p): p for p in pedacos})
-                for p in alvos.values():
-                    antes = float(valor(p.CoarsenessFactor))
-                    definir(self.log, p, "CoarsenessFactor", refino)
-                    depois = float(valor(p.CoarsenessFactor))
-                    if abs(depois - refino) > 1e-6:
-                        raise ErroPlaxis(f"{nome_de(p)}: o fator ficou em {depois}, e não em {refino}")
-                    faces.append({"face": nome_de(p), "antes": antes, "depois": depois})
+                    dos_pilares.update(nome_de(p) for p in pedacos)
+                recusadas = []
+                for n, p in alvos.items():
+                    face = None
+                    if refino_pilares and n in dos_pilares:
+                        face = opcional(self.log, f"refino dos pilares em {n}", lambda p=p: gravar(p, refino_pilares))
+                        if face is None:
+                            recusadas.append(n)
+                    faces.append(face or gravar(p, refino))
+                if recusadas:
+                    self.avisos.append(f"radier {r['nome']}: o PLAXIS não aceitou o refino dos pilares ({refino_pilares:g}) em "
+                                       f"{len(recusadas)} área(s); ali vale o refino do radier ({refino:g}).")
                 return faces
             faces = opcional(self.log, f"refino da malha em {r['nome']}", aplicar)
             self.nomes["refino"][r["nome"]] = faces
@@ -382,7 +395,7 @@ class RadierPlaxis3D(EstacasPlaxis3D):
 
         self.etapa(f"Malha: fator {der['fator_malha']}")
         g.gotomesh()
-        self.refinar(der, caso["modelo"]["refino"])
+        self.refinar(der, caso["modelo"]["refino"], caso["modelo"].get("refino_pilares"))
         self.malhar(der)
         pontos = [p for r in der["radiers"] for p in pontos_curva(r)]
         # o centro de cada radier entra primeiro, para não ficar fora do limite

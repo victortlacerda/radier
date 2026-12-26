@@ -134,6 +134,14 @@ checar(perto(C.area([p[:2] for p in a1]), .32, 1e-9) and all(p[2] == -1 for p in
 checar(sum(x[0] == "activate" and "Load" in str(x[1]) for x in log) == 7, "ativa as 7 cargas")
 checar(len(info["nomes"]["refino"]["R1"]) == 7 and not info["avisos"] and not [x for x in info["log_api"] if x.startswith("[ignorado]")], f"refino no radier e nas áreas dos pilares, sem aviso {info['avisos']}")
 checar(perto(r2["resumo"][0]["carga_kN"], 8560) and len(r2["placas"]["R1"]) >= 169, "carga total igual e nós das áreas no mapa")
+checar(any("malha sob os pilares" in a and "0,05" in a for a in C.derivados(C.de_contrato(SEC)[0])["avisos"]), "aviso da malha mínima sob os pilares, com o refino sugerido")
+checar(perto(C.elemento_global(C.de_contrato(BASE)[0], C.derivados(C.de_contrato(BASE)[0])["dominio"]), 3.82263, 1e-4), "tamanho de elemento igual ao do log do PLAXIS real")
+FINO = copy.deepcopy(SEC); FINO["modelo_radier"].update(refino=.25, refino_pilares=.05)
+r3, _, info = roda(FINO, "refino_pilares")
+ff = {f["face"]: f["depois"] for f in info["nomes"]["refino"]["R1"]}
+checar(r3["ok"] and ff.pop("Polygon_1_1") == .25 and len(ff) == 6 and set(ff.values()) == {.05}, f"refino próprio só nas áreas dos pilares {ff}")
+checar(not any("malha sob os pilares" in a for a in C.derivados(C.de_contrato(FINO)[0])["avisos"]), "com refino suficiente não avisa")
+checar(all(p["nos_secao"] >= 1 for p in r3["resumo"][0]["pilares"]) and "nos_secao" not in res["resumo"][0]["pilares"][0], "nós na seção de cada pilar")
 mix = copy.deepcopy(SEC)
 for p in mix["radiers"][0]["pilares"][:2]:
     del p["a"], p["b"]
@@ -369,7 +377,14 @@ else:
         if os.environ.get("PRINT"):
             pg.reload(); pg.evaluate("c => __app.carregarContrato(c)", SEC); pg.click("#tabs button[data-t=rad]"); pg.keyboard.press("f"); pg.wait_for_timeout(300); pg.screenshot(path=os.environ["PRINT"] + "_secao.png")
         pg.evaluate("r => mostrarRadier(r)", json.loads(json.dumps(S.limpo(r2), default=str)))
-        checar(pg.locator("#corteFace").count() == 1 and pg.locator("#picoPontual").count() == 0, "com seção: aviso do cortante na face")
+        checar(pg.locator("#corteFace").count() == 1 and pg.locator("#picoPontual").count() == 0, "com seção: aviso dos picos junto ao pilar")
+        checar(pg.locator("#malhaMinima").count() == 0, "malha densa sob o pilar: sem aviso")
+        minimo = copy.deepcopy(r2); minimo["resumo"][0]["pilares"][0]["nos_secao"] = 9
+        pg.evaluate("r => mostrarRadier(r)", json.loads(json.dumps(S.limpo(minimo), default=str)))
+        checar(pg.locator("#malhaMinima").count() == 1 and "Nós na seção" in pg.inner_text("#res"), "nós na seção e aviso de malha mínima")
+        pg.evaluate("c => __app.carregarContrato(c)", FINO); m = pg.evaluate("__app.contrato().modelo_radier")
+        pg.evaluate("c => __app.carregarContrato(c)", SEC); m2 = pg.evaluate("__app.contrato().modelo_radier")
+        checar(m["refino_pilares"] == .05 and "refino_pilares" not in m2 and pg.input_value("#mod_refino_pil") == "", "refino dos pilares vai e volta, e é opcional")
         checar(not erros, f"sem erros de JavaScript {erros}")
         b.close()
 srv.shutdown()
