@@ -9,6 +9,18 @@ from radier3d import ESTACAS  # noqa: E402
 
 sys.path.insert(0, str(ESTACAS / "testes_plaxis3d" / "fakes"))
 import plxscripting.easy as F  # noqa: E402
+from estaca.plaxis3d import api  # noqa: E402
+
+BIN = "C:\\Program Files\\Bentley\\"
+IN3, OUT3, IN2 = BIN + "Plaxis3D\\Plaxis3DInput.exe", BIN + "Plaxis3D\\Plaxis3DOutput.exe", BIN + "Plaxis2D\\Plaxis2DXInput.exe"
+
+
+def donos(porta):
+    """Processo que atende em cada porta, no lugar da consulta ao Windows."""
+    return [IN3] if porta == 10000 else [OUT3]
+
+
+api.donos_da_porta = donos
 
 
 class Entrada(F.Input):

@@ -24,6 +24,9 @@ ficou de fora; o arquivo original não muda. Estacas têm programa próprio na p
 4. Na aba **PLAXIS 3D**, informe a senha do servidor de scripts e clique em **Rodar no PLAXIS 3D**. O projeto que estiver
    aberto no PLAXIS é fechado; o app pede confirmação antes.
 
+O programa só se conecta se quem atende na porta for o PLAXIS 3D (confere o processo no Windows). O PLAXIS 2D usa a mesma
+porta padrão, 10000: com os dois abertos, dê outra porta ao 3D em *Expert > Configure remote scripting server*.
+
 Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) ou `windows\RODAR_CASO_JSON.bat`.
 
 ## O que o modelo faz

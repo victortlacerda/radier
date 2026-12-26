@@ -16,6 +16,13 @@ if str(ESTACAS) not in sys.path:
     sys.path.append(str(ESTACAS))
 
 
+def saida_utf8():
+    """Com a saída em arquivo ou em outro programa, o Windows usa cp1252, que não tem γ nem φ."""
+    for saida in (sys.stdout, sys.stderr):
+        if saida is not None and hasattr(saida, "reconfigure") and not saida.isatty():
+            saida.reconfigure(encoding="utf-8")
+
+
 def achar_paginas():
     """index.html do app de locação que já tem a aba Radier, na ordem de procura."""
     lugares = (RAIZ, RAIZ.parent, RAIZ.parent / "plaxis3d-automacao")

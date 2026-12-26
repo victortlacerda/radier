@@ -21,6 +21,7 @@ import time
 from estaca.plaxis3d.api import ErroPlaxis, achar, ativar, definir, lista, nome_de, opcional, tentar, valor
 from estaca.plaxis3d.modelo import EstacasPlaxis3D
 
+from .conexao import conectar
 
 MAX_PONTOS = 40
 
@@ -174,9 +175,7 @@ class RadierPlaxis3D(EstacasPlaxis3D):
         self.etapa(f"{len(pontos)} ponto(s) de curva")
 
         def marcar():
-            from plxscripting.easy import new_server
-            porta = self.g_i.selectmeshpoints()
-            _, g_o = new_server(self.host, porta, password=self.senha)
+            _, g_o = conectar(self.g_i.selectmeshpoints(), self.senha, self.host, "Output")
             for p in pontos:
                 g_o.addcurvepoint("node", p["x"], p["y"], p["z"])
             g_o.update()

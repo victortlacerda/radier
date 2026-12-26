@@ -16,6 +16,7 @@ from estaca.plaxis3d import api
 from estaca.plaxis3d import servidor as S
 
 from . import RAIZ, achar_paginas, contas
+from .conexao import conectar
 from .extrair import ExtratorRadier
 from .modelo import rodar
 
@@ -73,7 +74,9 @@ class Trabalho(S.Trabalho):
         try:
             api.garantir_plxscripting(self.plaxis_python)
             try:
-                s_i, g_i = api.conectar(porta, senha)
+                s_i, g_i = conectar(porta, senha)
+            except api.ErroPlaxis:
+                raise
             except Exception as e:  # noqa: BLE001
                 raise api.ErroPlaxis(f"não conectei ao PLAXIS 3D na porta {porta}. Confira se o Input está aberto com o "
                                      f"servidor de scripts ativo e se a senha é a do 3D ({type(e).__name__}).") from None

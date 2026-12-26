@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Radier de ponta a ponta com PLAXIS FALSO: contas, comandos enviados, leitura, app local e tela (se houver Playwright)."""
+import contextlib
 import copy
+import io
 import json
 import math
 import os
@@ -176,6 +178,37 @@ x = req("/api/caso?id=" + idr, chave=chave)[1]
 checar(x["ok"] and x["tipo"] == "radier" and x["placas"]["R1"], f"rodou pelo app ({x['erro']})")
 textos = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in (S.RESULTADOS / idr).iterdir() if p.suffix in (".json", ".csv"))
 checar("segredo123" not in textos + json.dumps(e), "senha não vai para arquivo nem log")
+
+# ------------------------------------------------------------------ só fala com o PLAXIS 3D
+import programa_radier  # noqa: E402
+import subprocess  # noqa: E402
+api, exemplo = plaxis_falso.api, str(RAIZ / "exemplos" / "radier_exemplo_plaxis3d.json")
+for dono, trecho in (([plaxis_falso.IN2], "Plaxis2DXInput.exe"), (["?"], "não consegui identificar"), (None, "não consegui conferir")):
+    api.donos_da_porta = lambda p, d=dono: d
+    F.LOG.clear()
+    ide = req("/api/rodar", {"contrato": BASE, "senha": "segredo123"}, chave)[1]["id"]
+    for _ in range(300):
+        e = req("/api/estado", chave=chave)[1]
+        if not e["rodando"]:
+            break
+        time.sleep(.1)
+    checar(trecho in (e["erro"] or "") and not F.LOG, f"app, porta com {dono}: recusa sem enviar nada ({e['erro']})")
+    with contextlib.redirect_stdout(io.StringIO()) as txt:
+        rc = programa_radier.main([exemplo, "--senha", "x"])
+    checar(rc == 3 and trecho in txt.getvalue() and not F.LOG, f"terminal, porta com {dono}: recusa sem enviar nada")
+api.donos_da_porta = lambda p: [plaxis_falso.IN3] if p == 10000 else [plaxis_falso.IN2]
+x = roda(BASE, "porta2d")
+checar({c[1] for c in F.LOG if c[0] == "new_server"} <= {10000}, "Output em porta do 2D: não conecta")
+trava = api.exigir_plaxis3d
+del api.exigir_plaxis3d
+api.donos_da_porta = plaxis_falso.donos
+F.LOG.clear()
+with contextlib.redirect_stdout(io.StringIO()) as txt:
+    rc = programa_radier.main([exemplo, "--senha", "x"])
+checar(rc == 3 and "Atualize a pasta estaca" in txt.getvalue() and not F.LOG, "pasta estaca antiga, sem a trava: recusa")
+api.exigir_plaxis3d = trava
+r = subprocess.run([sys.executable, str(RAIZ / "programa_radier.py"), exemplo, "--so-conferir"], capture_output=True, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+checar(r.returncode == 0 and "γ" in r.stdout.decode("utf-8"), f"resumo com a saída em arquivo (cp1252) {r.stderr[-200:]}")
 
 try:
     from playwright.sync_api import sync_playwright

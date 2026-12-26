@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from radier3d import servidor  # noqa: E402
+from radier3d import saida_utf8, servidor  # noqa: E402
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -16,4 +16,5 @@ if __name__ == "__main__":
     ap.add_argument("--sem-navegador", action="store_true")
     ap.add_argument("--plaxis-python")
     a = ap.parse_args()
+    saida_utf8()
     servidor.servir(a.porta, not a.sem_navegador, a.plaxis_python)

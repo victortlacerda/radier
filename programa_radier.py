@@ -13,7 +13,8 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
-from radier3d import contas, servidor  # noqa: E402
+from radier3d import contas, saida_utf8, servidor  # noqa: E402
+from radier3d.conexao import conectar  # noqa: E402
 from estaca.plaxis3d import api, entrada as E, servidor as S  # noqa: E402
 
 
@@ -34,6 +35,7 @@ def main(argv=None):
     ap.add_argument("--senha")
     ap.add_argument("--plaxis-python")
     a = ap.parse_args(argv)
+    saida_utf8()
     try:
         caso, av = contas.ler(a.caso)
         der = contas.derivados(caso)
@@ -49,7 +51,7 @@ def main(argv=None):
         api.garantir_plxscripting(a.plaxis_python)
         senha = senha_do_radier(a.senha)
         print(f"Conectando ao PLAXIS 3D Input (localhost:{a.porta})...")
-        s_i, g_i = api.conectar(a.porta, senha)
+        s_i, g_i = conectar(a.porta, senha)
     except Exception as e:  # noqa: BLE001
         print(f"\nNão conectei ao PLAXIS 3D: {e}")
         print("Confira: Input aberto, servidor de scripts ativo na porta, senha do 3D e o caminho do plxscripting.")
