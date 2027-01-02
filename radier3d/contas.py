@@ -357,8 +357,15 @@ def refino_area(lado, elemento, refino, refino_pilares=None):
     return min(refino, round(max(REFINO_MIN, lado / 3 / elemento), 4))
 
 
+def aviso_solo_exemplo(camadas):
+    """Aviso de solo fictício, pelo nome das camadas. O radier estaqueado tem o mesmo texto e descarta avisos iguais: mude nos dois."""
+    ex = [c["nome"] for c in camadas if "exemplo" in str(c.get("nome", "")).lower()]
+    return [f"SOLO DE EXEMPLO ({', '.join(ex)}): os parâmetros são fictícios e o resultado só serve para testar o "
+            "programa. Troque pelos da sua sondagem."] if ex else []
+
+
 def avisos(caso, dom, rs):
-    A = []
+    A = aviso_solo_exemplo(caso["camadas"])
     lados = [min(p["a"], p["b"]) for r in rs for p in r["pilares"] if "a" in p and p["N_kN"] > 0]
     if lados:
         m, le, lado = caso["modelo"], elemento_global(caso, dom), min(lados)

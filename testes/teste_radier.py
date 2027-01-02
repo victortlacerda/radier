@@ -239,6 +239,14 @@ chave = pagina.split('__LOCAL__ = "')[1].split('"')[0]
 checar('__MODELADOR__ = "radier"' in pagina and req("/api/ping")[1]["app"] == R.APP, "página do radier")
 checar(req("/api/rodar", {"contrato": BASE, "senha": "x"})[0] == 403, "sem a chave da página: não roda")
 checar("Radier R1" in req("/api/conferir", {"contrato": BASE}, chave)[1]["resumo"], "conferência")
+de_exemplo = lambda avisos: [a for a in avisos if a.startswith("SOLO DE EXEMPLO")]  # noqa: E731
+av = req("/api/conferir", {"contrato": BASE}, chave)[1]["avisos"]
+checar(av[0].startswith("SOLO DE EXEMPLO (Argila") and len(de_exemplo(av)) == 1, f"conferência avisa do solo de exemplo, primeiro e uma vez {av}")
+d = copy.deepcopy(BASE)
+d["solo"]["camadas"][0]["nome"] = "Argila SP-01"
+checar("Argila" not in de_exemplo(req("/api/conferir", {"contrato": d}, chave)[1]["avisos"])[0], "uma só camada de exemplo ainda avisa, e só ela é citada")
+d["solo"]["camadas"][1]["nome"] = "Areia SP-01"
+checar(not de_exemplo(req("/api/conferir", {"contrato": d}, chave)[1]["avisos"]), "solo da sondagem: sem esse aviso")
 checar("senha" in req("/api/rodar", {"contrato": BASE}, chave)[1]["erro"], "sem senha: pede a senha")
 idr = req("/api/rodar", {"contrato": BASE, "senha": "segredo123"}, chave)[1]["id"]
 for _ in range(300):
@@ -248,6 +256,7 @@ for _ in range(300):
     time.sleep(.1)
 x = req("/api/caso?id=" + idr, chave=chave)[1]
 checar(x["ok"] and x["tipo"] == "radier" and x["placas"]["R1"], f"rodou pelo app ({x['erro']})")
+checar(len(de_exemplo(x["avisos"])) == 1, "resultado também avisa do solo de exemplo, uma vez")
 textos = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in (S.RESULTADOS / idr).iterdir() if p.suffix in (".json", ".csv"))
 checar("segredo123" not in textos + json.dumps(e), "senha não vai para arquivo nem log")
 
@@ -358,6 +367,7 @@ x = roda(BASE, "janela_fechou")[0]
 checar(x["incompleto"] and x["placas"]["R1"] and any("janela de pontos" in a for a in x["avisos"]), "janela de pontos fechou: calcula e sai incompleto")
 Sd.getcurveresults, Sd.getresults, En.view, Sd.addcurvepoint = originais
 r = subprocess.run([sys.executable, str(RAIZ / "programa_radier.py"), exemplo, "--so-conferir"], capture_output=True, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+checar(r.stdout.decode("utf-8").count("SOLO DE EXEMPLO") == 1, "terminal avisa do solo de exemplo")
 checar(r.returncode == 0 and "γ" in r.stdout.decode("utf-8"), f"resumo com a saída em arquivo (cp1252) {r.stderr[-200:]}")
 
 try:

@@ -72,6 +72,9 @@ Se o Output parar de responder durante a leitura, o programa o abre de novo uma 
 pressão de contato, o resultado sai como **INCOMPLETO** (saída 1 no terminal), com o que já foi lido. Antes saía "OK". Precisa da
 pasta `estaca` com o commit 4b0cd58 ou mais novo; com uma antiga, o radier não conecta. [PLAXIS simulado]
 
+Camada com "exemplo" no nome gera o aviso **SOLO DE EXEMPLO** na conferência, no terminal e no resultado. O programa só olha o nome:
+trocar o nome sem trocar os parâmetros apaga o aviso. [PLAXIS simulado]
+
 ## Picos sob os pilares
 
 No exemplo com carga pontual, no PLAXIS real, passar o refino de 0,5 para 0,25 mudou pouco o recalque e muito os picos:
