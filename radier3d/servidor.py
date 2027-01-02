@@ -16,7 +16,6 @@ from estaca.plaxis3d import api
 from estaca.plaxis3d import servidor as S
 
 from . import RAIZ, achar_paginas, contas
-from .contas import AVISO_CONTATO          # direto: o radier estaqueado troca o `contas` deste módulo
 from .conexao import conectar
 from .extrair import ExtratorRadier
 from .modelo import rodar
@@ -58,8 +57,6 @@ def executar(s_i, g_i, caso, der, pasta, senha, calcular, eco):
         res["incompleto"] = bool(falta)
         if falta:           # sem isto, um resultado pela metade sairia como OK
             res["ok"], res["erro"] = False, "; ".join(x for x in (res["erro"], falta) if x)
-    if any((res.get("contato") or {}).values()):
-        av.append(AVISO_CONTATO[0].upper() + AVISO_CONTATO[1:])
     res["avisos"] = av
     return res
 

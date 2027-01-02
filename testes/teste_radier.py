@@ -192,8 +192,9 @@ checar(res["ok"] and info["nomes"]["fases"] == ["Escavação", "Radier", "Carga"
 checar(sorted(map(str, des)) == ["Soil_1_Soil_3_1", "Soil_3_Soil_3_1"], f"desativa só o solo escavado {des}")
 checar([x[0] for x in log].count("delete") == 1 and any(x[0] == "activate" and "Interface" in str(x[1]) for x in log), "apaga a superfície auxiliar e ativa a interface")
 checar(perto(res["resumo"][0]["contato_max_kPa"], 58), "pressão de contato")
-checar(any("não use a pressão" in a.lower() for a in res["avisos"]) and any(C.AVISO_CONTATO in a for a in C.derivados(C.de_contrato(com(interface=True))[0])["avisos"]), "avisa que a pressão da interface não é a de contato")
-checar(not any("não use a pressão" in a.lower() for a in roda(BASE, "sem_interface")[0]["avisos"]), "sem interface, sem esse aviso")
+todos = C.derivados(C.de_contrato(com(escavar=True, interface=True))[0])["avisos"] + res["avisos"]      # como o app grava
+checar(sum("não use a pressão" in a.lower() for a in todos) == 1, "avisa uma vez que a pressão da interface não é a de contato")
+checar(not any("não use a pressão" in a.lower() for a in C.derivados(C.de_contrato(BASE)[0])["avisos"] + roda(BASE, "sem_interface")[0]["avisos"]), "sem interface, sem esse aviso")
 
 d = copy.deepcopy(BASE)
 d["radiers"].append({"nome": "R2", "contorno": C.vertices_retangulo(30, 6, 6, 6, 0), "z": -2, "d": .5, "q_kPa": 50})
