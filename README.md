@@ -54,7 +54,8 @@ Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) 
 [tutorial] = PLAXIS 3D Tutorial 1, *Foundation in overconsolidated clay*, log de comandos do Caso C. [real] = rodou por
 este programa no PLAXIS 3D 24.02.
 
-Domínio automático: folga lateral de 1,5·B e fundo a 2·B abaixo da base (mínimo de 5 m), com B = menor largura do radier.
+Domínio automático: folga lateral de 1,5·B e fundo a 2·B abaixo da base (mínimo de 5 m), com B = menor largura do radier. Campo de
+domínio em "auto" na tela é calculado aqui; só vale o que foi preenchido. [PLAXIS simulado]
 É da ordem do tutorial (18 × 18 m em 75 × 75 × 40 m). Confira a sensibilidade antes de usar em projeto.
 
 ## Resultados

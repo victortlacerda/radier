@@ -232,7 +232,25 @@ def de_contrato(dados):
             "nivel_agua": loc.solo["nivel_agua"], "camadas": copy.deepcopy(loc.solo["camadas"]), "radiers": radiers,
             "modelo": m, "origem_global": list(loc.origem_global),
             "dominio": {k: getattr(d, k) for k in ("xmin", "xmax", "ymin", "ymax", "profundidade")} if d else None}
+    _dominio_da_pagina(caso, dados)
     return caso, avisos
+
+
+def _dominio_da_pagina(caso, dados):
+    """A página sempre manda dominio_sugerido, mesmo com os campos em "auto"; app.dominio diz o que a pessoa preencheu.
+    O que ficou em "auto" é calculado aqui. Sem app.dominio, o domínio do arquivo vale como escolhido."""
+    escolha = (dados.get("app") or {}).get("dominio")
+    if not caso["dominio"] or not isinstance(escolha, dict):
+        return
+    auto = [k for k in ("margem", "profundidade")
+            if isinstance(escolha.get(k), bool) or not isinstance(escolha.get(k), (int, float)) or not escolha[k] > 0]
+    if len(auto) == 2:
+        caso["dominio"] = None
+    elif auto:
+        meu = dominio(dict(caso, dominio=None))
+        for k in (("profundidade",) if auto == ["profundidade"] else ("xmin", "xmax", "ymin", "ymax")):
+            caso["dominio"][k] = meu[k]
+        caso["dominio"]["fonte"] = "automático, com " + ("a folga lateral informada" if auto == ["profundidade"] else "a profundidade informada")
 
 
 def ler(caminho):
@@ -296,18 +314,18 @@ def cargas(radiers, fator=1.0):
 def dominio(caso):
     """Domínio do caso (com a profundidade mínima de 1·B abaixo da base) ou automático: folga lateral 1,5·B (mín. 5 m) e
     fundo 2·B abaixo da base (mín. 5 m), com B = menor largura do maior radier. Mesma ordem do tutorial 1 da Bentley
-    (18 × 18 m em 75 × 75 × 40 m)."""
+    (18 × 18 m em 75 × 75 × 40 m). O arredondamento evita 1 m a mais por sobra de conta em radier girado."""
     pts = [p for r in caso["radiers"] for p in r["contorno"]]
     B = max(largura_minima(r["contorno"]) for r in caso["radiers"])
     zmin = min(r["z"] for r in caso["radiers"])
     if caso.get("dominio"):
-        d = dict(caso["dominio"], fonte="do arquivo")
-        d["profundidade"] = max(d["profundidade"], math.ceil(-zmin + B))
+        d = dict({"fonte": "informado"}, **caso["dominio"])
+        d["profundidade"] = max(d["profundidade"], math.ceil(round(-zmin + B, 3)))
         return d
     f = max(1.5 * B, 5.0)
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     return {"xmin": round(min(xs) - f, 3), "xmax": round(max(xs) + f, 3), "ymin": round(min(ys) - f, 3),
-            "ymax": round(max(ys) + f, 3), "profundidade": math.ceil(-zmin + max(2 * B, 5.0)), "fonte": "automático"}
+            "ymax": round(max(ys) + f, 3), "profundidade": math.ceil(round(-zmin + max(2 * B, 5.0), 3)), "fonte": "automático"}
 
 
 def derivados(caso):

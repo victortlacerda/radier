@@ -63,6 +63,16 @@ checar(perto(C.derivados(C.de_contrato(com(escavar=True))[0])["radiers"][0]["gam
 checar(perto(C.derivados(C.de_contrato(com(z=-.4))[0])["radiers"][0]["gamma_placa"], 25 - 17 * .5), "meio enterrado: desconta metade")
 checar(perto(C.derivados(C.de_contrato(com(z=0))[0])["radiers"][0]["gamma_placa"], 25), "sobre o terreno, peso cheio")
 checar(perto(sum(c["F"] for c in der["cargas"]), r["carga_kN"]), "as cargas criadas somam a carga do radier")
+# domínio: o que a tela manda em "auto" não vale como escolha da pessoa
+PAG = {"xmin": -50, "xmax": 50, "ymin": -50, "ymax": 50, "profundidade": 40}
+dom = lambda escolha, **k: C.derivados(C.de_contrato(dict(com(**k), dominio_sugerido=PAG, **({} if escolha is None else {"app": {"dominio": escolha}})))[0])["dominio"]  # noqa: E731
+meu = der["dominio"]
+checar(dom({"margem": None, "profundidade": None}) == meu and meu["fonte"] == "automático" and meu["profundidade"] == 25, "tela em auto: domínio do programa")
+checar(dom(None) == dict(PAG, fonte="informado") and dom({"margem": 50, "profundidade": 40}) == dict(PAG, fonte="informado"), "domínio escolhido, ou arquivo sem a parte da tela: respeitado")
+x, y = dom({"margem": None, "profundidade": 40}), dom({"margem": 50, "profundidade": None})
+checar((x["xmin"], x["profundidade"], y["xmin"], y["profundidade"]) == (-18, 40, -50, 25) and "profundidade informada" in x["fonte"] and "lateral informada" in y["fonte"], f"só um campo preenchido: o outro é automático {x} {y}")
+girado = [[round(v, 4) for v in p] for p in C.vertices_retangulo(0, 0, 18, 12, 33)]
+checar(dom({"margem": None, "profundidade": None}, contorno=girado, pilares=[])["profundidade"] == 25, "radier girado: a sobra de conta não soma 1 m")
 d2 = copy.deepcopy(BASE)
 d2["modelo_radier"]["fator_carga"] = 1.5
 x = C.derivados(C.de_contrato(d2)[0])
@@ -497,6 +507,15 @@ else:
         pg.evaluate("r => mostrarRadier(r)", json.loads(json.dumps(S.limpo(dict(certo, contato={"R1": [{"x": 1, "y": 1, "pressao_kPa": 50}, {"x": 2, "y": 1, "pressao_kPa": 51}, {"x": 1, "y": 2, "pressao_kPa": 52}]})), default=str)))
         checar(nada == 0 and pg.locator("#contatoIncerto").count() == 1, "tela: aviso da pressão de contato só com interface")
         checar(vistos == [1, 1, 0], f"tela: resultado incompleto, também o de versão antiga {vistos}")
+        # domínio pela tela = domínio pelo arquivo, também em radier pequeno, girado e em L
+        for nome, cont in (("18 x 12", BASE["radiers"][0]["contorno"]), ("2 x 3", [[0, 0], [3, 0], [3, 2], [0, 2]]), ("girado", girado), ("em L", [[0, 0], [18, 0], [18, 6], [8, 6], [8, 12], [0, 12]])):
+            d = com(contorno=cont, pilares=[])
+            pg.evaluate("c => __app.carregarContrato(c)", d); q = pg.evaluate("__app.contrato()")
+            a, tela = C.derivados(C.de_contrato(d)[0])["dominio"], C.derivados(C.de_contrato(q)[0])["dominio"]
+            ox = q["origem_global"]
+            checar(a["profundidade"] == tela["profundidade"] and a["fonte"] == tela["fonte"] and all(abs(a[k] - tela[k] - ox[k[0]]) < 2e-3 for k in ("xmin", "xmax", "ymin", "ymax")), f"domínio pela tela igual ao do arquivo: {nome} {a} {tela}")
+            if nome == "2 x 3":
+                checar(q["dominio_sugerido"]["profundidade"] == a["profundidade"], "a tela mostra a mesma profundidade em radier pequeno")
         pg.evaluate("c => __app.carregarContrato(c)", FINO); m = pg.evaluate("__app.contrato().modelo_radier")
         pg.evaluate("c => __app.carregarContrato(c)", SEC); m2 = pg.evaluate("__app.contrato().modelo_radier")
         checar(m["refino_pilares"] == .05 and "refino_pilares" not in m2 and pg.input_value("#mod_refino_pil") == "", "refino dos pilares vai e volta, e é opcional")
