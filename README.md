@@ -55,7 +55,7 @@ Sem o app: arraste o JSON sobre `windows\CONFERIR_CASO_JSON.bat` (só o resumo) 
 este programa no PLAXIS 3D 24.02.
 
 Domínio automático: folga lateral de 1,5·B e fundo a 2·B abaixo da base (mínimo de 5 m), com B = menor largura do radier. Campo de
-domínio em "auto" na tela é calculado aqui; só vale o que foi preenchido. [PLAXIS simulado]
+domínio em "auto" na tela é calculado aqui; só vale o que foi preenchido. [real] em 02/01/2027: `radier_exemplo_pequeno`, 13 × 12 × 6 m e 5,30 mm, igual na tela e na linha de comando.
 É da ordem do tutorial (18 × 18 m em 75 × 75 × 40 m). Confira a sensibilidade antes de usar em projeto.
 
 ## Resultados
