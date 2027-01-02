@@ -73,7 +73,7 @@ pressão de contato, o resultado sai como **INCOMPLETO** (saída 1 no terminal),
 pasta `estaca` com o commit 4b0cd58 ou mais novo; com uma antiga, o radier não conecta. [PLAXIS simulado]
 
 Camada com "exemplo" no nome gera o aviso **SOLO DE EXEMPLO** na conferência, no terminal e no resultado. O programa só olha o nome:
-trocar o nome sem trocar os parâmetros apaga o aviso. [PLAXIS simulado]
+trocar o nome sem trocar os parâmetros apaga o aviso. [real], pela tela, em 02/01/2027.
 
 ## Picos sob os pilares
 
@@ -183,6 +183,9 @@ Solo fictício; refino 0,25 no radier e automático nos pilares (0,035, aceito).
 | `radier_exemplo_interface_plaxis3d.json` | 8.560 kN; 12,79 mm; interface criada e ativada, mas a pressão não fecha (acima) |
 | `radier_exemplo_contorno_L_plaxis3d.json` | 156 m², sem nós no vazio, pilar girado 30° no lugar; 5.660 kN; 10,66 mm |
 | `radier_exemplo_contorno_L_escavacao_2_camadas_plaxis3d.json` | dois pedaços desativados; 5.660 kN; 10,48 mm |
+
+Pela tela do app, em 02/01/2027, o caso da interface, montado a partir do de escavação, deu o mesmo que na linha de comando: 8.560 kN e
+12,79 mm.
 
 ## Limitações
 
